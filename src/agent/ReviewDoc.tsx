@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
-import { fetchEvidence, type ChapterTopic, type DeepReview, type ReviewRunMeta } from './api';
-import { EvidenceCard } from './EvidenceCard';
+import { fetchEvidence, type ChapterTopic, type DeepReview, type EvidenceRecord, type ReviewRunMeta } from './api';
+import { EvidenceCard, EvidenceRecordView } from './EvidenceCard';
 import { PLANS, planByKey } from '../../lib/agent/plans.js';
 import { FindingFeedback } from './FindingFeedback';
 import { formatUsageSummary } from './usageFormat';
@@ -114,6 +114,9 @@ const T = {
   mapLaning: { en: '0–10m map', zh: '看 0–10 分轨迹', ru: 'Карта 0–10 м' },
   mapMidgame: { en: '10–20m map', zh: '看中期轨迹', ru: 'Карта мидгейма' },
   mapMacro: { en: 'Activity heatmap', zh: '看全图热区', ru: 'Тепловая карта' },
+  proRefSummary: { en: 'Pro & bracket builds on this hero', zh: '看职业与同分段同英雄怎么出装', ru: 'Сборки про-игроков и вашего рейтинга' },
+  proRefLoading: { en: 'Loading pro & bracket item builds…', zh: '正在加载职业与分段出装参照…', ru: 'Загрузка ориентиров сборок…' },
+  proRefEmpty: { en: 'No pro or bracket item build reference is available for this hero.', zh: '该英雄暂无职业或分段出装参照。', ru: 'Нет данных по сборкам для этого героя.' },
 } as const;
 
 /** What a player may have been going for (lib/agent/plans.js). */
@@ -246,6 +249,8 @@ export const ReviewDoc: React.FC<{
   const [asked, setAsked] = useState<string | null>(null);
   const [overview, setOverview] = useState<{ fights: Fight[]; duration: { t: number } | null; turning_fight?: { ref: string } | { none: true } | null } | null>(null);
   const [moments, setMoments] = useState<{ read?: boolean; falls_by_my_part?: FallsByMyPart | null; fights_read?: number; fights_not_read?: number } | null>(null);
+  const [proRefOpen, setProRefOpen] = useState(false);
+  const [proRef, setProRef] = useState<EvidenceRecord | 'loading' | 'none' | null>(null);
   useEffect(() => {
     let alive = true;
     setOverview(null);
@@ -254,6 +259,15 @@ export const ReviewDoc: React.FC<{
     fetchEvidence(matchId, review.hero, lang, `moments:${review.hero}`).then((r) => { if (alive) setMoments(r.record); }).catch(() => {});
     return () => { alive = false; };
   }, [matchId, review.hero, lang]);
+  useEffect(() => {
+    if (!proRefOpen) { setProRef(null); return undefined; }
+    let alive = true;
+    setProRef('loading');
+    fetchEvidence(matchId, review.hero, lang, `pro_items:${review.hero}`)
+      .then((rec) => { if (alive) setProRef(rec); })
+      .catch(() => { if (alive) setProRef('none'); });
+    return () => { alive = false; };
+  }, [proRefOpen, matchId, review.hero, lang]);
 
   const findings = Array.isArray(review.findings) ? review.findings.filter((f) => f && typeof f === 'object') : [];
   const [first, ...rest] = findings;
@@ -458,6 +472,20 @@ export const ReviewDoc: React.FC<{
                       <details className="ag-chapter-records">
                         <summary>{t(T.records)} · {c.evidence.length}</summary>
                         {evidenceList(c.evidence)}
+                      </details>
+                    )}
+                    {c.topic === 'skills_and_items' && (
+                      <details
+                        className="ag-chapter-records ag-chapter-proref"
+                        open={proRefOpen}
+                        onToggle={(e) => setProRefOpen(e.currentTarget.open)}
+                      >
+                        <summary>{t(T.proRefSummary)}</summary>
+                        <div className="ag-ev-records">
+                          {proRef === 'loading' && <p className="ag-none">{t(T.proRefLoading)}</p>}
+                          {proRef === 'none' && <p className="ag-none">{t(T.proRefEmpty)}</p>}
+                          {proRef && proRef !== 'loading' && proRef !== 'none' && <EvidenceRecordView data={proRef} lang={lang} />}
+                        </div>
                       </details>
                     )}
                   </div>
