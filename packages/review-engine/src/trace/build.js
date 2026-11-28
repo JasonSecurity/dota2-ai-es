@@ -140,7 +140,7 @@ export function createTraceBuilder() {
   let wardRows = 0;
   /** @type {Map<string, number>} */
   const damage = new Map();
-  const creepKills = []; const roshanDeaths = []; const tormentorDeaths = [];
+  const creepKills = []; const laneKills = []; const roshanDeaths = []; const tormentorDeaths = [];
   /** Smoke of Deceit and runes on heroes: [from, hero, by (smoke) or rune kind, to or null while it lasted to the end]. */
   const smokes = []; const runes = [];
   /** @type {Map<string, number>} `minute|receiver|reason` → gold */
@@ -159,7 +159,7 @@ export function createTraceBuilder() {
   function hero(key, row) {
     let h = heroes.get(key);
     if (!h) {
-      h = { key, team: row.team, player_index: row.player_index ?? null, samples: new Map(), peaks: new Map(), abilities: new Map(), items: new Map(), controls: new Map() };
+      h = { key, team: row.team, player_index: row.player_index ?? null, samples: new Map(), peaks: new Map(), abilities: new Map(), talents: new Map(), items: new Map(), controls: new Map() };
       heroes.set(key, h);
     }
     return h;
@@ -196,7 +196,15 @@ export function createTraceBuilder() {
         h.samples.set(sec, { off, x: Math.round(row.x), y: Math.round(row.y), hp: row.hp, max_hp: row.max_hp, mana: Math.round(row.mana), level: row.level, alive: row.life_state === 0 ? 1 : 0 });
       }
       for (const a of row.abilities ?? []) {
-        if (typeof a?.name !== 'string' || a.name.startsWith('special_bonus')) continue;
+        if (typeof a?.name !== 'string') continue;
+        if (a.name.startsWith('special_bonus')) {
+          if (a.level > 0) {
+            const rt = r1(t);
+            const prevT = h.talents.get(a.name);
+            if (prevT == null || rt < prevT) h.talents.set(a.name, rt);
+          }
+          continue;
+        }
         let e = h.abilities.get(a.name);
         if (!e) { e = { levels: [], cd: [], cdState: { from: null }, lastCd: 0, level: 0, mana: 0, cost: null, costs: [] }; h.abilities.set(a.name, e); }
         if (a.mana_cost > e.mana) e.mana = a.mana_cost;
@@ -260,7 +268,21 @@ export function createTraceBuilder() {
             // A kill by a hero or by its illusion: the gold and the last hit are the hero's either way.
             if (e.target === ROSHAN) roshanDeaths.push([t, id(e.attacker), side(e.attacker_team), row, flag(e.visible_radiant), flag(e.visible_dire)]);
             else if (e.target === TORMENTOR) tormentorDeaths.push([t, id(e.attacker), side(e.attacker_team), row]);
-            else creepKills.push([t, id(e.attacker), killKind(e), Number.isInteger(e.last_hits) && e.last_hits >= 0 ? e.last_hits : null, Number.isFinite(e.networth) && e.networth >= 0 ? Math.round(e.networth) : null]);
+            else {
+              const kind = killKind(e);
+              const attackerId = id(e.attacker);
+              creepKills.push([t, attackerId, kind, Number.isInteger(e.last_hits) && e.last_hits >= 0 ? e.last_hits : null, Number.isFinite(e.networth) && e.networth >= 0 ? Math.round(e.networth) : null]);
+              // Verified-local lane-creep kills for observed wave-front proxy (Trace v4):
+              // Keep explicit non-zero kill coordinates when present, or confirmed non-illusion direct
+              // basic attacks (no spell/DoT inflictor) whose position is local to the real hero.
+              // Illusion kills, unknown attacker_illusion, and spell/DoT kills without coordinates are omitted.
+              if (kind === 'l' || kind === 'd' || kind === 'u') {
+                const hasExplicitLoc = Number.isFinite(e.location_x) && Number.isFinite(e.location_y) && !(e.location_x === 0 && e.location_y === 0);
+                const directBasicAttack = e.attacker_illusion === false && (!e.inflictor || e.inflictor === 'dota_unknown');
+                if (hasExplicitLoc) laneKills.push([t, attackerId, Math.round(e.location_x), Math.round(e.location_y)]);
+                else if (directBasicAttack) laneKills.push([t, attackerId]);
+              }
+            }
           }
           break;
         case 'DOTA_COMBATLOG_GOLD': {
@@ -385,6 +407,9 @@ export function createTraceBuilder() {
           return s;
         }),
         abilities: list.map((h) => { closeAll(h.abilities.values(), lastT); return Object.fromEntries([...h.abilities].filter(([, e]) => e.levels.some(([, lv]) => lv > 0)).map(([k, e]) => [k, { levels: e.levels, cd: e.cd, ...(e.mana > 0 ? { mana: Math.round(e.mana) } : {}), ...(e.mana > 0 && e.costs.length ? { costs: e.costs } : {}) }])); }),
+        // First-learned time for each learned talent per hero: [[t, abilityName], ...], sorted chronologically.
+        // Absent on traces built before v4 (unknown, never "none").
+        talents: list.map((h) => [...h.talents.entries()].map(([name, at]) => [at, name]).sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]))),
         items: list.map((h) => { closeAll(h.items.values(), lastT); return Object.fromEntries([...h.items].map(([k, e]) => [k, { held: e.held, cd: e.cd }])); }),
         controls: list.map((h) => { closeAll(h.controls.values(), lastT); return Object.fromEntries([...h.controls].filter(([, e]) => e.list.length).map(([k, e]) => [k, e.list])); }),
         names,
@@ -399,6 +424,9 @@ export function createTraceBuilder() {
         // killKind's. The last two are the log's own running numbers, null when the row has none. A trace without
         // this field was built before it was kept: it does not know.
         creep_kills: creepKills,
+        // Verified-local lane-creep kills (Trace v4): [t, hero] for confirmed non-illusion basic-attack kills,
+        // or [t, hero, x, y] when the combat log carried explicit non-zero coordinates. Absent on pre-v4 traces.
+        lane_kills: laneKills,
         // [game minute (negative before the horn), hero, the log's reason code, gold] — a loss is negative.
         ...(goldRows ? { gold: [...gold].map(([k, v]) => [...k.split('|').map(Number), Math.round(v)]) } : {}),
         // [t, killer, the side that took it (0: the row does not say), event row, visible to Radiant, visible to
