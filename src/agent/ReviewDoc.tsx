@@ -3,6 +3,7 @@ import { fetchEvidence, type ChapterTopic, type DeepReview, type EvidenceRecord,
 import { isMyAccount, useUserState } from '../user/userStore';
 import { normalizePublicAccountId, setFocus, useActiveFocus, type FocusDomain } from '../coach/goalStore';
 import { EvidenceCard, EvidenceRecordView } from './EvidenceCard';
+import { MomentReplay } from './MomentReplay';
 import { PLANS, planByKey } from '../../lib/agent/plans.js';
 import { FindingFeedback } from './FindingFeedback';
 import { formatUsageSummary } from './usageFormat';
@@ -70,6 +71,10 @@ const T = {
   records: { en: 'Records', zh: '依据', ru: 'Записи' },
   fights: { en: 'Fights: bars above the line are fights your team lost fewer heroes in; the line is your team\'s gold lead.', zh: '团战：横线上方是我方少死人的团，下方是多死人的团；折线是我方经济领先。', ru: 'Драки: столбцы выше линии — драки, где ваша команда потеряла меньше героев; кривая — перевес по золоту.' },
   turn: { en: 'the turn', zh: '转折', ru: 'перелом' },
+  fightReplay: { en: 'Replay fight', zh: '重放团战', ru: 'Повтор драки' },
+  fightReplayHide: { en: 'Close replay', zh: '收起回放', ru: 'Скрыть повтор' },
+  fightJumpMap: { en: 'View on map', zh: '战术地图查看', ru: 'На карте' },
+  fightAskCoach: { en: 'Ask coach', zh: '问教练', ru: 'Спросить тренера' },
   presenceTitle: { en: 'Where you were when your team lost ground in fights', zh: '己方掉势团战里，你当时在哪', ru: 'Где вы были в проигранных драках' },
   presenceNote: {
     en: 'Share of your team’s fight win-chance drops by your state — where you stood, not whose fault a fight was.',
@@ -159,7 +164,7 @@ export const planQuestion = (key: string, lang: Lang): string | null => {
 
 export interface Fight { ref: string; from: number; to: number; clock: string; my_team_deaths: number; enemy_deaths: number; my_team_gold_lead_before?: number | null; my_team_gold_lead_2min_after?: number | null }
 
-export const FightStrip: React.FC<{ fights: Fight[]; duration: number; turn: string | null; lang: Lang; onAsk: (label: string, refs: string[]) => void; onSelectFight?: (fight: Fight) => void; fightActionLabel?: string }> = ({ fights, duration, turn, lang, onAsk, onSelectFight, fightActionLabel }) => {
+export const FightStrip: React.FC<{ fights: Fight[]; duration: number; turn: string | null; lang: Lang; onAsk: (label: string, refs: string[]) => void; onSelectFight?: (fight: Fight) => void; fightActionLabel?: string; selectedRef?: string | null }> = ({ fights, duration, turn, lang, onAsk, onSelectFight, fightActionLabel, selectedRef = null }) => {
   const uid = useId();
   const W = 720; const H = 132; const mid = H / 2; const pad = 10;
   const x = (t: number) => pad + (Math.max(0, t) / Math.max(1, duration)) * (W - pad * 2);
@@ -185,18 +190,35 @@ export const FightStrip: React.FC<{ fights: Fight[]; duration: number; turn: str
         <line x1={pad} y1={mid} x2={W - pad} y2={mid} className="ag-strip-axis" />
         {goldArea && <polygon points={goldArea} fill={`url(#${uid}-gline)`} />}
         {gold.length > 1 && <polyline className="ag-strip-gold" points={goldPoints} />}
-        {fights.map((f) => {
-          const diff = f.enemy_deaths - f.my_team_deaths;
-          const h = Math.max(6, Math.min(mid - 14, Math.abs(diff) * 9.5));
-          return (
-            <g key={f.ref} className={`ag-strip-fight ${diff > 0 ? 'is-won' : diff < 0 ? 'is-lost' : 'is-even'} ${turn === f.ref ? 'is-turn' : ''}`}
-              role="button" tabIndex={0} aria-label={`${labelPrefix} ${f.clock}, ${f.my_team_deaths}:${f.enemy_deaths}`} onClick={() => activate(f)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(f); } }}>
-              <rect x={x(f.from) - 5.5} y={diff >= 0 ? mid - h : mid} width="11" height={h} rx="2.5"><title>{`${f.clock} · ${f.my_team_deaths}:${f.enemy_deaths}`}</title></rect>
-              {turn === f.ref && <text x={x(f.from)} y={H - 4} textAnchor="middle">▲ {f.clock.split('–')[0]} {T.turn[lang]}</text>}
-            </g>
-          );
-        })}
+        {(() => {
+          const xs = fights.map((f) => x(f.from));
+          const sortedXs = [...xs].sort((a, b) => a - b);
+          return fights.map((f, idx) => {
+            const diff = f.enemy_deaths - f.my_team_deaths;
+            const h = Math.max(6, Math.min(mid - 14, Math.abs(diff) * 9.5));
+            const cx = xs[idx];
+            // Bound enlarged hit targets by neighboring midpoints so a later fight's hit rect
+            // never covers an earlier fight's visible bar when fights are closely spaced.
+            let prevX = -Infinity;
+            let nextX = Infinity;
+            for (const ox of sortedXs) {
+              if (ox < cx - 0.01) prevX = ox;
+              else if (ox > cx + 0.01) { nextX = ox; break; }
+            }
+            const hitLeft = Math.max(0, Math.max(cx - 16, Number.isFinite(prevX) ? (prevX + cx) / 2 : cx - 16));
+            const hitRight = Math.min(W, Math.min(cx + 16, Number.isFinite(nextX) ? (cx + nextX) / 2 : cx + 16));
+            const hitW = Math.max(1, hitRight - hitLeft);
+            return (
+              <g key={f.ref} className={`ag-strip-fight ${diff > 0 ? 'is-won' : diff < 0 ? 'is-lost' : 'is-even'} ${turn === f.ref ? 'is-turn' : ''}${selectedRef === f.ref ? ' is-selected' : ''}`}
+                role="button" tabIndex={0} aria-label={`${labelPrefix} ${f.clock}, ${f.my_team_deaths}:${f.enemy_deaths}`} onClick={() => activate(f)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(f); } }}>
+                <rect className="ag-strip-hit" x={hitLeft} y={0} width={hitW} height={H} />
+                <rect className="ag-strip-bar" x={cx - 6} y={diff >= 0 ? mid - h : mid} width="12" height={h} rx="2.5"><title>{`${f.clock} · ${f.my_team_deaths}:${f.enemy_deaths}`}</title></rect>
+                {turn === f.ref && <text x={cx} y={H - 4} textAnchor="middle">▲ {f.clock.split('–')[0]} {T.turn[lang]}</text>}
+              </g>
+            );
+          });
+        })()}
       </svg>
       <figcaption>{T.fights[lang]}</figcaption>
     </figure>
@@ -286,6 +308,8 @@ export const ReviewDoc: React.FC<{
     el.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   };
   const [overview, setOverview] = useState<{ fights: Fight[]; duration: { t: number } | null; turning_fight?: { ref: string } | { none: true } | null } | null>(null);
+  const [selectedFight, setSelectedFight] = useState<Fight | null>(null);
+  const [replayFightOpen, setReplayFightOpen] = useState(false);
   const [moments, setMoments] = useState<{ read?: boolean; falls_by_my_part?: FallsByMyPart | null; fights_read?: number; fights_not_read?: number } | null>(null);
   const [proRefOpen, setProRefOpen] = useState(false);
   const [proRef, setProRef] = useState<EvidenceRecord | 'loading' | 'none' | null>(null);
@@ -330,6 +354,8 @@ export const ReviewDoc: React.FC<{
   useEffect(() => {
     let alive = true;
     setOverview(null);
+    setSelectedFight(null);
+    setReplayFightOpen(false);
     setMoments(null);
     fetchEvidence(matchId, review.hero, lang, 'overview').then((r) => { if (alive) setOverview(r.record); }).catch(() => {});
     fetchEvidence(matchId, review.hero, lang, `moments:${review.hero}`).then((r) => { if (alive) setMoments(r.record); }).catch(() => {});
@@ -639,7 +665,73 @@ export const ReviewDoc: React.FC<{
       <section id="review-whole" className="ag-whole">
         <h2>{t(T.whole)}</h2>
         <div className="ag-workbench-pulse">
-          {overview && Array.isArray(overview.fights) && overview.fights.length > 0 && overview.duration && <FightStrip fights={overview.fights} duration={overview.duration.t} turn={overview.turning_fight && 'ref' in overview.turning_fight ? overview.turning_fight.ref : null} lang={lang} onAsk={onAsk} />}
+          {overview && Array.isArray(overview.fights) && overview.fights.length > 0 && overview.duration && (() => {
+            const turnRef = overview.turning_fight && 'ref' in overview.turning_fight ? overview.turning_fight.ref : null;
+            const activeFight = selectedFight
+              ?? (turnRef ? overview.fights.find((f) => f.ref === turnRef) ?? null : null)
+              ?? overview.fights[0]
+              ?? null;
+            return (
+              <div className="ag-strip-wrap">
+                <FightStrip
+                  fights={overview.fights}
+                  duration={overview.duration.t}
+                  turn={turnRef}
+                  selectedRef={activeFight?.ref ?? null}
+                  lang={lang}
+                  onAsk={onAsk}
+                  onSelectFight={(f) => {
+                    setSelectedFight(f);
+                    setReplayFightOpen(false);
+                    onAsk(`${T.askFight[lang]} ${f.clock}`, [f.ref]);
+                  }}
+                />
+                {activeFight && (
+                  <div className="ag-strip-tray">
+                    <span className="ag-strip-tray-meta">
+                      <b>{activeFight.clock}</b>
+                      <span>{activeFight.my_team_deaths} : {activeFight.enemy_deaths}</span>
+                      {turnRef === activeFight.ref && <em className="ag-strip-tray-turn">{t(T.turn)}</em>}
+                    </span>
+                    <div className="ag-strip-tray-actions">
+                      <button
+                        type="button"
+                        className="ag-strip-act"
+                        aria-expanded={replayFightOpen}
+                        onClick={() => {
+                          if (!replayFightOpen) trackEvent('moment_played', { matchId, lang, hero: review.hero });
+                          setReplayFightOpen((v) => !v);
+                        }}
+                      >
+                        {t(replayFightOpen ? T.fightReplayHide : T.fightReplay)}
+                      </button>
+                      {onJumpTime && (
+                        <button
+                          type="button"
+                          className="ag-strip-act"
+                          onClick={() => onJumpTime(activeFight.from)}
+                        >
+                          {t(T.fightJumpMap)}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="ag-strip-act is-ask"
+                        onClick={() => onAsk(`${T.askFight[lang]} ${activeFight.clock}`, [activeFight.ref])}
+                      >
+                        {t(T.fightAskCoach)}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {replayFightOpen && activeFight && (
+                  <div className="ag-strip-replay">
+                    <MomentReplay matchId={matchId} hero={review.hero} lang={lang} t={activeFight.from} to={activeFight.to} />
+                  </div>
+                )}
+              </div>
+            );
+          })()}
           {moments?.read && moments.falls_by_my_part && <FightPresenceStrip falls={moments.falls_by_my_part} fightsRead={moments.fights_read ?? 0} fightsNotRead={moments.fights_not_read ?? 0} lang={lang} />}
         </div>
         <CheckupCard matchId={matchId} hero={review.hero} lang={lang} />
