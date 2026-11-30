@@ -289,7 +289,7 @@ export function useMatchReviewMachine(matchId: string, lang: Lang) {
   }, [board, user]);
 
   const autoHero = useMemo(() => {
-    if (explicitHero || search.has('hero') || search.has('p') || arrivedBy === 'team') return null;
+    if (explicitHero || search.has('hero') || search.has('p') || arrivedBy === 'team' || search.get('mode') === 'team') return null;
     if (autoHeroDismissedFor === matchId || !matchedMySeat) return null;
     return roster.find((h) => h.hero_id === matchedMySeat.hero.id || h.hero === matchedMySeat.hero.slug) ?? null;
   }, [explicitHero, search, arrivedBy, autoHeroDismissedFor, matchId, matchedMySeat, roster]);
@@ -537,12 +537,24 @@ export function useMatchReviewMachine(matchId: string, lang: Lang) {
    * Ask for this match's parse. One request out at a time per match: a go for another hero or plan of the
    * same match joins the one already out, and its answer (a refusal and its wait too) is that selection's too.
    */
-  async function sendPrepare() {
-    if (preparing.current === matchId) { joined.current.add(selection); return; }
+  async function sendPrepare(): Promise<boolean> {
+    if (preparing.current === matchId) { joined.current.add(selection); return true; }
     preparing.current = matchId;
     setPreparingFor(matchId);
     joined.current = new Set([selection]);
-    try { const p = await prepareMatch(matchId); if (onMatch.current !== matchId) return; applyParse(p); void loadAvail(); } catch (e) { if (onMatch.current === matchId) refuse(e, [...joined.current]); } finally { if (preparing.current === matchId) preparing.current = null; setPreparingFor((cur) => (cur === matchId ? null : cur)); }
+    try {
+      const p = await prepareMatch(matchId);
+      if (onMatch.current !== matchId) return false;
+      applyParse(p);
+      void loadAvail();
+      return p.status === 'running' || p.status === 'ready';
+    } catch (e) {
+      if (onMatch.current === matchId) refuse(e, [...joined.current]);
+      return false;
+    } finally {
+      if (preparing.current === matchId) preparing.current = null;
+      setPreparingFor((cur) => (cur === matchId ? null : cur));
+    }
   }
   const goRef = useRef(go);
   goRef.current = go;
@@ -651,11 +663,11 @@ export function useMatchReviewMachine(matchId: string, lang: Lang) {
   const waitShown = valid && Boolean(avail) && parse?.status !== 'failed' && state?.status !== 'failed' && state?.status !== 'unavailable' && working;
 
   return {
-    valid, search, arrivedBy, avail, report, board, roster, hero, heroKey, autoSelectedMine, selectedPlayerAccountId,
+    valid, search, setSearch, arrivedBy, avail, report, board, roster, hero, heroKey, autoSelectedMine, selectedPlayerAccountId,
     plan, pickPlan, focusFight, pickFocusFight, offered, defaultModel, model, pickModel, labelForModel, waitForModel,
     writer, writtenBy, slow, goTime, workTime, hasTrace, parse, parsing,
     state, intent, notice, wait, waitNotice, ownModel, refreshing,
     awaitingReplay, retryingDownload, working, waitShown, selection,
-    pickHero, go, again,
+    pickHero, go, again, prepareReplay: sendPrepare,
   };
 }
