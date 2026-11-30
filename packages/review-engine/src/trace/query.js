@@ -34,6 +34,112 @@ export function heroOfName(trace, i) {
   const s = i >= 0 ? trace.names[i] : null;
   return s ? trace.heroes.findIndex((h) => h.npc === s) : -1;
 }
+
+/**
+ * Creep-heroes and ward-type hero summons that cannot be dominated by Helm of the Dominator,
+ * Helm of the Overlord, Enchantress Enchant, or Chen Holy Persuasion.
+ */
+const NON_DOMINATABLE_SUMMON_PREFIXES = [
+  ['npc_dota_lone_druid_bear', 'lone_druid'],
+  ['npc_dota_brewmaster_', 'brewmaster'],
+  ['npc_dota_warlock_golem', 'warlock'],
+  ['npc_dota_visage_familiar', 'visage'],
+  ['npc_dota_shadow_shaman_ward', 'shadow_shaman'],
+  ['npc_dota_witch_doctor_death_ward', 'witch_doctor'],
+  ['npc_dota_venomancer_plague_ward', 'venomancer'],
+  ['npc_dota_techies_', 'techies'],
+  ['npc_dota_undying_zombie', 'undying'],
+  ['npc_dota_unit_undying_zombie', 'undying'],
+  ['npc_dota_pugna_nether_ward', 'pugna'],
+  ['npc_dota_tusk_frozen_sigil', 'tusk'],
+  ['npc_dota_rattletrap_cog', 'rattletrap'],
+  ['npc_dota_phoenix_sun', 'phoenix'],
+  ['npc_dota_weaver_swarm', 'weaver'],
+  ['npc_dota_juggernaut_healing_ward', 'juggernaut'],
+  ['npc_dota_ignis_fatuus', 'keeper_of_the_light'],
+];
+
+/**
+ * Regular summoned creeps that can be dominated by enemy Helm of the Dominator / Helm of the Overlord
+ * or by Enchantress / Chen. Ownership is resolved ONLY when the trace proves no enemy could dominate them
+ * (every enemy inventory is present without Helm of the Dominator / Overlord, no enemy used either Helm,
+ * and no enemy hero is Chen or Enchantress).
+ */
+const DOMINATABLE_SUMMON_PREFIXES = [
+  ['npc_dota_furion_treant', 'furion'],
+  ['npc_dota_lycan_wolf', 'lycan'],
+  ['npc_dota_beastmaster_', 'beastmaster'],
+  ['npc_dota_eidolon', 'enigma'],
+  ['npc_dota_broodmother_spider', 'broodmother'],
+  ['npc_dota_invoker_forged_spirit', 'invoker'],
+  ['npc_dota_clinkz_skeleton_archer', 'clinkz'],
+];
+
+/**
+ * Heroes that can steal or morph-copy other heroes' summoning spells (Rubick Spell Steal,
+ * Morphling Morph). When either hero is in the match, summon unit names identify the original
+ * ability's hero rather than the controller, so summon ownership stays unknown (`null`).
+ */
+const SPELL_COPIER_HEROES = new Set(['rubick', 'morphling']);
+const DOMINATION_HEROES = new Set(['chen', 'enchantress']);
+const DOMINATION_ITEMS = new Set(['item_helm_of_the_dominator', 'item_helm_of_the_overlord']);
+
+function enemyCouldDominate(trace, ownerIdx) {
+  const ownerTeam = trace.heroes[ownerIdx]?.team;
+  if (!Array.isArray(trace.items)) return true;
+  const enemyNpcs = new Set();
+  for (let j = 0; j < trace.heroes.length; j += 1) {
+    if (j === ownerIdx || trace.heroes[j].team === ownerTeam) continue;
+    if (DOMINATION_HEROES.has(trace.heroes[j].key)) return true;
+    const inv = trace.items[j];
+    if (inv == null || typeof inv !== 'object' || Array.isArray(inv)) return true;
+    for (const itemKey of DOMINATION_ITEMS) {
+      if (inv[itemKey]?.held?.length) return true;
+    }
+    const npcIdx = trace.names.indexOf(trace.heroes[j].npc);
+    if (npcIdx >= 0) enemyNpcs.add(npcIdx);
+  }
+  if (Array.isArray(trace.item_uses)) {
+    for (const u of trace.item_uses) {
+      if (enemyNpcs.has(u[1]) && DOMINATION_ITEMS.has(trace.names[u[2]])) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Deterministic hero owner of a combat-log unit name index:
+ * - direct hero -> `{ hero, kind: 'hero' }`
+ * - non-dominatable creep-hero / ward summon -> `{ hero, kind: 'summon' }` (when no Rubick/Morphling)
+ * - dominatable summon -> `{ hero, kind: 'summon' }` (only when no Rubick/Morphling and trace proves
+ *   no enemy could dominate it via Chen/Enchantress/Helm of the Dominator/Overlord)
+ * Returns `null` for illusions (`illusion:npc_dota_hero_<x>`), stealable/dominatable summons when
+ * control transfer cannot be ruled out, and neutral/lane/dominated creeps.
+ */
+export function ownerHeroOfName(trace, i) {
+  if (i == null || i < 0 || !Array.isArray(trace?.names) || !Array.isArray(trace?.heroes)) return null;
+  const s = trace.names[i];
+  if (typeof s !== 'string' || !s) return null;
+  const direct = trace.heroes.findIndex((h) => h.npc === s);
+  if (direct >= 0) return { hero: direct, kind: 'hero' };
+  if (trace.heroes.some((h) => SPELL_COPIER_HEROES.has(h.key))) return null;
+  for (const [prefix, slug] of NON_DOMINATABLE_SUMMON_PREFIXES) {
+    if (s.startsWith(prefix)) {
+      const npc = `npc_dota_hero_${slug}`;
+      const sh = trace.heroes.findIndex((h) => h.npc === npc || h.key === slug);
+      return sh >= 0 ? { hero: sh, kind: 'summon' } : null;
+    }
+  }
+  for (const [prefix, slug] of DOMINATABLE_SUMMON_PREFIXES) {
+    if (s.startsWith(prefix)) {
+      const npc = `npc_dota_hero_${slug}`;
+      const sh = trace.heroes.findIndex((h) => h.npc === npc || h.key === slug);
+      if (sh < 0 || enemyCouldDominate(trace, sh)) return null;
+      return { hero: sh, kind: 'summon' };
+    }
+  }
+  return null;
+}
 /** Index of `name` in the string table, or -1. */
 export const nameId = (trace, name) => trace.names.indexOf(name);
 
@@ -154,7 +260,27 @@ export function nearby(trace, h, t, radius) {
   return { me, allies, enemies };
 }
 
-/** Spell-immunity windows per hero from the modifier log: [{ hero, modifier, from, to }]. `to` is null when no removal was logged. */
+/** Items and hero abilities known to grant 7.33+ Debuff Immunity (`trace.controls[h].debuff_immune`). */
+const KNOWN_IMMUNITY_ITEMS = new Set(['item_black_king_bar', 'item_minotaur_horn']);
+const KNOWN_IMMUNITY_ABILITIES = new Set([
+  'life_stealer_rage',
+  'juggernaut_blade_fury',
+  'omniknight_martyr',
+  'omniknight_repel',
+  'pangolier_gyroshell',
+  'huskar_life_break',
+  'legion_commander_press_the_attack',
+  'lion_mana_drain',
+  'dawnbreaker_fire_wreath',
+]);
+
+/**
+ * Spell/debuff-immunity windows per hero: `[{ hero, modifier, from, to }]`.
+ * Reads logged `modifiers` (`kind === 'i'`, e.g. BKB) first, then merges non-overlapping 4 Hz
+ * `trace.controls[h].debuff_immune` intervals (covering hero abilities like Rage, Blade Fury, Repel,
+ * Rolling Thunder and neutral items like Minotaur Horn). When `trace.controls` is absent (legacy
+ * traces), behaves identically to the modifier-log scan alone. `to` is null when no removal was logged.
+ */
 export function immunityIntervals(trace) {
   const open = new Map(); const out = [];
   for (const [t, target, mod, , add, , kind] of trace.modifiers ?? []) {
@@ -165,9 +291,9 @@ export function immunityIntervals(trace) {
     if (add) { if (!open.has(key)) { const w = { hero: h, modifier: trace.names[mod], from: t, to: null }; open.set(key, w); out.push(w); } }
     else { const w = open.get(key); if (w) { w.to = t; open.delete(key); } }
   }
-  // Legacy traces built before `minotaur_horn_immune` was tracked in `IMMUNITY` still record `item_minotaur_horn`
-  // uses in `trace.item_uses` and the sampled `debuff_immune` span in `trace.controls[h].debuff_immune`.
-  // Recover only standalone windows backed by both sources with an observed immunity end: reject spans marked
+  // Recover standalone unlogged 4 Hz `trace.controls[h].debuff_immune` intervals (hero abilities like Rage,
+  // Blade Fury, Repel, Rolling Thunder, plus legacy Minotaur Horn traces built before `minotaur_horn_immune`
+  // was tracked in `IMMUNITY`). Only admit intervals with an observed immunity end: reject spans marked
   // `unobserved_end` (auto-closed at trace end or after missing control samples), legacy 2-tuple spans reaching
   // the end of sampled states (which `finish()` may have closed without observing `debuff_immune: false`), spans
   // with missing state samples across `[a, b]`, and spans overlapping any logged `kind === 'i'` window.
@@ -193,25 +319,94 @@ export function immunityIntervals(trace) {
     }
     return true;
   };
-  for (const u of trace.item_uses ?? []) {
-    const [t, caster, itemIdx] = u;
-    if (!Number.isFinite(t) || trace.names?.[itemIdx] !== 'item_minotaur_horn') continue;
-    const h = heroOfName(trace, caster);
-    if (h < 0) continue;
-    const ctrlImm = trace.controls?.[h]?.debuff_immune;
-    if (!Array.isArray(ctrlImm) || traceEnd == null) continue;
-    const iv = ctrlImm.find((row) => Array.isArray(row) && Number.isFinite(row[0]) && Number.isFinite(row[1]) && row[0] >= t - 0.5 && row[0] <= t + 0.5 && row[1] > t);
-    if (!iv) continue;
-    const [a, b, tag] = iv;
-    if (tag === 'unobserved_end') continue;
-    const heroEnd = lastHeroSampleSec(h);
-    if (b >= traceEnd - 0.6 || heroEnd == null || b >= heroEnd - 0.6) continue;
-    if (!continuouslySampled(h, a, b)) continue;
-    const spanKey = `${h}|${a}|${b}`;
-    if (usedSpans.has(spanKey)) continue;
-    if (logged.some((w) => w.hero === h && w.from <= b + 0.5 && (w.to == null || w.to >= a - 0.5))) continue;
-    usedSpans.add(spanKey);
-    out.push({ hero: h, modifier: 'modifier_minotaur_horn_immune', from: t, to: b });
+  // Subtract already-logged `kind === 'i'` windows from a sampled interval so overlaps (e.g. Blade Fury
+  // cast near the end of BKB) retain their uncovered tail while pure duplicates (<= 0.5 s jitter) are dropped.
+  const subtractLogged = (h, a, b) => {
+    const overlaps = logged
+      .filter((w) => w.hero === h && w.from <= b + 0.5 && (w.to == null || w.to >= a - 0.5))
+      .sort((x, y) => x.from - y.from);
+    if (!overlaps.length) return [[a, b]];
+    let segs = [[a, b]];
+    for (const w of overlaps) {
+      const next = [];
+      const wEnd = w.to == null ? Infinity : w.to;
+      for (const [s0, s1] of segs) {
+        if (wEnd <= s0 || w.from >= s1) { next.push([s0, s1]); continue; }
+        if (s0 < w.from) next.push([s0, w.from]);
+        if (wEnd < s1) next.push([wEnd, s1]);
+      }
+      segs = next;
+    }
+    return segs.filter(([s0, s1]) => s1 - s0 > 0.5);
+  };
+  if (Array.isArray(trace.controls) && Array.isArray(trace.heroes) && traceEnd != null) {
+    const names = trace.names ?? [];
+    const itemUses = Array.isArray(trace.item_uses) ? trace.item_uses : [];
+    const casts = Array.isArray(trace.casts) ? trace.casts : [];
+    for (let h = 0; h < trace.heroes.length; h += 1) {
+      const spans = trace.controls[h]?.debuff_immune;
+      if (!Array.isArray(spans) || !spans.length) continue;
+      const heroEnd = lastHeroSampleSec(h);
+      if (heroEnd == null) continue;
+      const npc = nameId(trace, trace.heroes[h].npc);
+      const myTeam = trace.heroes[h].team;
+      for (const row of spans) {
+        if (!Array.isArray(row) || row.length < 2) continue;
+        const [a, b, tag] = row;
+        if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) continue;
+        if (tag === 'unobserved_end') continue;
+        if (b >= traceEnd - 0.6 || b >= heroEnd - 0.6) continue;
+        if (!continuouslySampled(h, a, b)) continue;
+        const spanKey = `${h}|${a}|${b}`;
+        if (usedSpans.has(spanKey)) continue;
+        usedSpans.add(spanKey);
+
+        const uncovered = subtractLogged(h, a, b);
+        for (const [segFrom, segTo] of uncovered) {
+          const clippedStart = segFrom > a;
+          const matchLo = clippedStart ? a - 0.5 : segFrom - 0.5;
+          const matchHi = segFrom + 0.5;
+          const endingMods = clippedStart
+            ? new Set(logged.filter((w) => w.hero === h && w.to != null && Math.abs(w.to - segFrom) <= 0.5).map((w) => w.modifier))
+            : null;
+          let bestT = -Infinity;
+          let sourceMod = null;
+          let from = segFrom;
+          if (npc >= 0) {
+            for (const u of itemUses) {
+              if (!Number.isFinite(u[0]) || u[0] < matchLo || u[0] > matchHi || segTo <= u[0]) continue;
+              if (u[1] !== npc && u[4] !== npc) continue;
+              const itemName = names[u[2]];
+              if (!KNOWN_IMMUNITY_ITEMS.has(itemName)) continue;
+              const mapped = itemName === 'item_minotaur_horn' ? 'modifier_minotaur_horn_immune' : itemName;
+              if (endingMods && (endingMods.has(mapped) || (itemName === 'item_black_king_bar' && endingMods.has('modifier_black_king_bar_immune')))) continue;
+              if (u[0] >= bestT) {
+                bestT = u[0];
+                sourceMod = mapped;
+                from = clippedStart ? segFrom : u[0];
+              }
+            }
+            for (const c of casts) {
+              if (!Number.isFinite(c[0]) || c[0] < matchLo || c[0] > matchHi || segTo <= c[0]) continue;
+              const abName = names[c[2]];
+              if (!KNOWN_IMMUNITY_ABILITIES.has(abName)) continue;
+              const sameCaster = c[1] === npc;
+              const allyCast = !sameCaster && c[3] === npc && (() => {
+                const ch = heroOfName(trace, c[1]);
+                return ch >= 0 && trace.heroes[ch].team === myTeam;
+              })();
+              if (!sameCaster && !allyCast) continue;
+              if (c[0] >= bestT) {
+                bestT = c[0];
+                sourceMod = abName;
+                from = segFrom;
+              }
+            }
+          }
+          out.push({ hero: h, modifier: sourceMod ?? 'debuff_immune_sampled', from, to: segTo });
+        }
+      }
+    }
   }
   return out.sort((a, b) => a.from - b.from);
 }

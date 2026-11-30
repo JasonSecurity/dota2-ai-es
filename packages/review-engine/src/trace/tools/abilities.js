@@ -28,6 +28,103 @@ const STUN_LANDS_WITHIN = 3;
  * The length is the one measured from the state samples around the moment
  * the stun was applied (it can be cut short), else the duration the log gives.
  */
+const MOD_CONTROL_MAP = { t: 'stunned', r: 'rooted', s: 'silenced' };
+/** Known Dota 2 engine modifier-name quirks where the modifier key differs from `modifier_<abilityKey>`. */
+const ABILITY_MODIFIER_ALIASES = {
+  beastmaster_primal_roar: ['modifier_beastmaster_prima_roar_push', 'modifier_beastmaster_primal_roar'],
+  dark_willow_terrorize: ['modifier_dark_willow_debuff_fear'],
+  puck_dream_coil: ['modifier_puck_coiled'],
+  drow_ranger_wave_of_silence: ['modifier_drowranger_wave_of_silence_knockback', 'modifier_drow_ranger_wave_of_silence'],
+  underlord_pit_of_malice: ['modifier_abyssal_underlord_pit_of_malice_ensare'],
+};
+function modifierMatchesAbility(modName, abilityKey) {
+  if (typeof modName !== 'string' || !modName || typeof abilityKey !== 'string' || !abilityKey) return false;
+  if (modName === `modifier_${abilityKey}` || modName.startsWith(`modifier_${abilityKey}_`)) return true;
+  const aliases = ABILITY_MODIFIER_ALIASES[abilityKey];
+  return Boolean(aliases && aliases.some((p) => modName === p || modName.startsWith(`${p}_`)));
+}
+/**
+ * Hero abilities known from Dota 2 mechanics to apply sampled non-modifier-logged controls
+ * (`taunted`, `feared`, `hexed`, `slept`, `nightmared`). Sampled controls are attributed to an
+ * audited cast ONLY when the cast ability is known to apply that exact control kind and no other
+ * hero cast a competing source of that same kind on the target in the sampling window.
+ */
+const ABILITY_SAMPLED_CONTROL_KIND = {
+  legion_commander_duel: 'taunted',
+  axe_berserkers_call: 'taunted',
+  winter_wyvern_winters_curse: 'taunted',
+  dark_willow_terrorize: 'feared',
+  lone_druid_savage_roar: 'feared',
+  nevermore_requiem: 'feared',
+  muerta_dead_shot: 'feared',
+  ringmaster_tame_the_beasts: 'feared',
+  lion_voodoo: 'hexed',
+  shadow_shaman_voodoo: 'hexed',
+  elder_titan_echo_stomp: 'slept',
+  naga_siren_song_of_the_siren: 'slept',
+  bane_nightmare: 'nightmared',
+};
+
+/**
+ * Control effect applied by THIS cast (a combat-log modifier explicitly matching the audited
+ * `abilityKey` — never another spell or item such as Orchid/Atos/Gleipnir — or a sampled
+ * taunt/fear/hex/sleep/nightmare explicitly backed by an ability known to apply that control
+ * with no competing source on the target in the same window).
+ * Returns `{ kind, seconds }` or null.
+ */
+function controlledByCast(trace, h, casterNpc, targetNpc, t, until, abilityKey) {
+  const names = trace.names ?? [];
+  const applied = (trace.modifiers ?? []).find((m) => m[4] === 1
+    && m[6] !== 'i'
+    && m[1] === targetNpc
+    && m[3] === casterNpc
+    && m[0] >= t - 0.2
+    && m[0] <= until
+    && modifierMatchesAbility(names[m[2]], abilityKey));
+  if (applied) {
+    const ctrlKey = MOD_CONTROL_MAP[applied[6]] ?? 'stunned';
+    const iv = (trace.controls?.[h]?.[ctrlKey] ?? []).find(([a]) => a >= applied[0] - 0.5 && a <= applied[0] + 0.5);
+    const modDur = applied[5] > 0 ? applied[5] : null;
+    const sampledSec = iv ? Math.round((iv[1] - iv[0]) * 10) / 10 : null;
+    // If another modifier of the same control kind landed during the sampled interval (e.g. Ancient Seal
+    // followed by Orchid extending `silenced`), the sampled interval spans multiple sources: keep cast-attributed
+    // `seconds` unknown (`null`) and report the merged interval separately as `combined_control_seconds`.
+    const overlappingOther = Boolean(iv && (trace.modifiers ?? []).some((m) => m !== applied
+      && m[4] === 1
+      && m[6] === applied[6]
+      && m[1] === targetNpc
+      && m[0] > applied[0] - 0.2
+      && m[0] < iv[1] - 0.1));
+    return {
+      kind: ctrlKey,
+      seconds: overlappingOther ? null : (sampledSec ?? modDur),
+      ...(overlappingOther && sampledSec != null ? { combined_control_seconds: sampledSec } : {}),
+    };
+  }
+  const expectedKind = ABILITY_SAMPLED_CONTROL_KIND[abilityKey];
+  const ctrl = expectedKind ? trace.controls?.[h] : null;
+  if (ctrl && typeof ctrl === 'object') {
+    const sampleUntil = Math.min(until, t + 0.75);
+    const iv = (ctrl[expectedKind] ?? []).find(([a]) => a >= t - 0.2 && a <= sampleUntil);
+    if (iv) {
+      // Reject attribution if another hero cast a competing source of the same control kind around this window.
+      const names = trace.names ?? [];
+      const competingCast = (trace.casts ?? []).some((c) => c[1] !== casterNpc
+        && c[0] >= t - 0.75 && c[0] <= sampleUntil
+        && ABILITY_SAMPLED_CONTROL_KIND[names[c[2]]] === expectedKind
+        && (c[3] === targetNpc || c[3] < 0));
+      const competingItem = expectedKind === 'hexed' && (trace.item_uses ?? []).some((u) => u[1] !== casterNpc
+        && u[0] >= t - 0.75 && u[0] <= sampleUntil
+        && names[u[2]] === 'item_sheepstick'
+        && (u[4] === targetNpc || u[4] == null || u[4] < 0));
+      if (!competingCast && !competingItem) {
+        return { kind: expectedKind, seconds: Math.round((iv[1] - iv[0]) * 10) / 10 };
+      }
+    }
+  }
+  return null;
+}
+
 function stunnedByCast(trace, h, casterNpc, targetNpc, t, until) {
   const applied = trace.modifiers.find((m) => m[4] === 1 && m[6] === 't' && m[1] === targetNpc && m[3] === casterNpc && m[0] >= t - 0.2 && m[0] <= until);
   if (!applied) return 0;
@@ -55,6 +152,24 @@ export function abilityAudit(trace, args = {}, ctx = {}) {
   const real = realDeaths(trace);
   // What the casts have in common, by game time (like deaths_where): a habit is a count over the game.
   const intoImmunity = []; const targetLived = []; const cameToLittle = []; let nearNotKnown = 0;
+  const immunityEndAt = (heroIdx, atT) => {
+    const hits = immune.filter((w) => w.hero === heroIdx && w.from <= atT && (w.to == null || atT < w.to));
+    if (!hits.length) return null;
+    let end = -Infinity;
+    for (const w of hits) {
+      if (w.to == null) return { to: null };
+      if (w.to > end) end = w.to;
+    }
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const w of immune) {
+        if (w.hero !== heroIdx || w.from > end + 0.1) continue;
+        if (w.to == null) return { to: null };
+        if (w.to > end) { end = w.to; grew = true; }
+      }
+    }
+    return { to: end };
+  };
   const casts = rows.map((c, ci) => {
     const t = c[0]; const target = heroOfName(trace, c[3]);
     // Damage is kept per whole second: the second a recast falls in is counted to the recast, never to both casts.
@@ -65,10 +180,12 @@ export function abilityAudit(trace, args = {}, ctx = {}) {
     const ts = target >= 0 ? stateAt(trace, target, t) : null;
     const targetName = nameOf(trace, c[3]);
     if (targetName) byTarget[targetName] = (byTarget[targetName] ?? 0) + 1;
-    const during = target >= 0 ? immune.find((w) => w.hero === target && w.from <= t && (w.to == null || t < w.to)) : null;
+    const during = target >= 0 ? immunityEndAt(target, t) : null;
     const soonAfter = target >= 0 && !during ? immune.find((w) => w.hero === target && w.from > t && w.from <= t + 3) : null;
-    const stunned = target >= 0 ? stunnedByCast(trace, target, npc, c[3], t, Math.min(t + STUN_LANDS_WITHIN, (rows[ci + 1]?.[0] ?? Infinity) - 0.2)) : null;
-    if (during && !(stunned > 0)) intoImmunity.push(clock(t));
+    const ctrlUntil = Math.min(t + STUN_LANDS_WITHIN, (rows[ci + 1]?.[0] ?? Infinity) - 0.2);
+    const stunned = target >= 0 ? stunnedByCast(trace, target, npc, c[3], t, ctrlUntil) : null;
+    const controlled = target >= 0 ? controlledByCast(trace, target, npc, c[3], t, ctrlUntil, key) : null;
+    if (during && !(stunned > 0) && !controlled) intoImmunity.push(clock(t));
     // Aimed at an enemy hero (the hero itself, not an illusion of it) who did not die in the next 12 seconds.
     if (target >= 0 && trace.heroes[target].team !== trace.heroes[h].team && targetName === trace.heroes[target].key && !real.some((d) => d[1] === c[3] && d[0] >= t && d[0] - t <= 12)) targetLived.push(clock(t));
     // Not aimed at a hero, used where an enemy hero was, and it came to little: its damage reached one enemy hero
@@ -86,8 +203,11 @@ export function abilityAudit(trace, args = {}, ctx = {}) {
       ref: `cast:${trace.heroes[h].key}:${short}:${ci + 1}`, t, clock: clock(t), row: c[4], target: targetName,
       target_hp: ts ? { hp: ts.hp, max_hp: ts.max_hp } : null,
       target_spell_immune: target >= 0 ? Boolean(during) : null,
+      ...(during && during.to != null ? { target_immunity_remaining_s: Math.round(Math.max(0, during.to - t) * 10) / 10 } : {}),
       // What the replay shows this cast did (a stun the log attributes to the caster), whatever the ability is supposed to do.
       target_stunned_seconds: stunned,
+      ...(controlled ? { target_controlled: controlled } : {}),
+      ...(damaging && target >= 0 ? { target_damaged_by_cast: hit.has(trace.heroes[target].key) } : {}),
       ...(soonAfter ? { target_became_immune_dt: Math.round((soonAfter.from - t) * 10) / 10 } : {}),
       me: me ? { hp: me.hp, max_hp: me.max_hp, ...where(me) } : null,
       allies_within_1300: allies.map((a) => a.hero), enemies_within_1300: enemies.map((e) => e.hero),
@@ -98,7 +218,9 @@ export function abilityAudit(trace, args = {}, ctx = {}) {
   let alive = 0; let idle = 0;
   if (learned != null) {
     // Up to the end of the game, not of the samples: post-game seconds are not time the ability sat unused.
+    // Skip seconds where the ability is unlearned/dropped (level <= 0, e.g. Rubick stolen or Morphling morphed spells).
     for (let t = Math.max(0, Math.ceil(learned)); t <= gameEnd(trace); t += 1) {
+      if (abilityLevel(entry, t) <= 0) continue;
       const s = stateAt(trace, h, t);
       if (!s?.alive) continue;
       alive += 1;

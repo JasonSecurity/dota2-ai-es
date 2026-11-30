@@ -7,7 +7,7 @@ import {
   heroStateAt, observersNear, boughtBackAfter, classifyDeath, realDeaths, resurrections, reincarnationAtDeath, fightParticipation, sieges,
 } from '../state.js';
 import {
-  abilityLevel, clock, cooldownLeft, dist, heldAt, heroIndex, heroOfName, manaCost, mostMana, nameId, nameOf, nearby, region, stateAt, unit,
+  abilityLevel, clock, cooldownLeft, dist, heldAt, heroIndex, heroOfName, manaCost, mostMana, nameId, nameOf, nearby, ownerHeroOfName, region, stateAt, unit,
 } from '../query.js';
 import {
   TEAM, OBJECTIVE, AUTO_TRIGGERED_ACTIVE_ABILITIES, GENERIC_MAP_ABILITIES, KEY_COMBAT_ITEMS,
@@ -57,8 +57,8 @@ const OTHER_TRACKED_CONTROLS = ['rooted', 'muted'];
 const TRACKED_CONTROLS = [...SPELL_BLOCKING_CONTROLS, ...OTHER_TRACKED_CONTROLS];
 /** 4 Hz state sampling tolerance (`trace.controls` intervals are tracked from 0.25 s hero state samples). */
 const CONTROL_SAMPLE_TOLERANCE = 0.25;
-/** The sampled states in which a hero cannot use what it has. */
-const DISABLED = ['stunned', 'taunted', 'silenced', 'rooted'];
+/** The sampled states in which a hero cannot act freely (all spell-blocking controls + rooted). */
+const DISABLED = [...SPELL_BLOCKING_CONTROLS, 'rooted'];
 
 const round1 = (x) => {
   const v = Math.round(x * 10) / 10;
@@ -95,10 +95,10 @@ function mergeTaggedSpans(spans) {
   return out.map((x) => ({ from: x.from, to: x.to, kinds: [...x.kinds] }));
 }
 
-function mergedDisableSeconds(controlsForHero, from, to) {
+function mergedKindsSeconds(controlsForHero, kinds, from, to) {
   if (!controlsForHero || typeof controlsForHero !== 'object') return null;
   const spans = [];
-  for (const kind of DISABLED) {
+  for (const kind of kinds) {
     for (const [a, b] of controlsForHero[kind] ?? []) {
       if (b > from && a < to) spans.push([Math.max(a, from), Math.min(b, to)]);
     }
@@ -107,6 +107,10 @@ function mergedDisableSeconds(controlsForHero, from, to) {
   if (!merged.length) return 0;
   const total = merged.reduce((sum, [a, b]) => sum + (b - a), 0);
   return round1(total);
+}
+
+function mergedDisableSeconds(controlsForHero, from, to) {
+  return mergedKindsSeconds(controlsForHero, DISABLED, from, to);
 }
 
 /**
@@ -283,26 +287,47 @@ function enemyUltimatesAbsorbed(trace, h, npc, from, t, ultimatesOf, ultimateOf)
   let unknown = false;
   const accountedMods = new Set();
   const enemyInfos = [];
+  const allMatchUlts = new Map();
+  for (const hr of trace.heroes) {
+    const k = hr.key;
+    for (const u of listFor(k)) {
+      if (!allMatchUlts.has(u)) {
+        allMatchUlts.set(u, { slugPrefix: `${k}_`, internalPrefix: `${heroByKey(k)?.internalSlug ?? k}_` });
+      }
+    }
+  }
   for (let eh = 0; eh < trace.heroes.length; eh += 1) {
     if (trace.heroes[eh].team === myTeam) continue;
     const key = trace.heroes[eh].key;
-    const ults = listFor(key);
-    if (!ults.length) continue;
+    const baseUlts = listFor(key);
     const enpc = nameId(trace, trace.heroes[eh].npc);
+    const abMap = trace.abilities?.[eh];
+    const extraUlts = [];
+    if (key === 'rubick' || key === 'morphling') {
+      for (const cand of allMatchUlts.keys()) {
+        if (baseUlts.includes(cand)) continue;
+        const cid = nameId(trace, cand);
+        const inMap = Boolean(abMap?.[cand]);
+        const castByEnemy = cid >= 0 && trace.casts.some((c) => c[1] === enpc && c[2] === cid);
+        if (inMap || castByEnemy) extraUlts.push(cand);
+      }
+    }
+    const ults = [...baseUlts, ...extraUlts];
+    if (!ults.length) continue;
     const slugPrefix = `${key}_`;
     const internalPrefix = `${heroByKey(key)?.internalSlug ?? key}_`;
     const matchedUlts = new Set();
     let anyUnmatchedUltActive = false;
-    const abMap = trace.abilities?.[eh];
     const abilityStateMissing = !abMap || Object.keys(abMap).length === 0;
     for (const ult of ults) {
+      const prefixes = allMatchUlts.get(ult) ?? { slugPrefix, internalPrefix };
       const ultId = nameId(trace, ult);
       const hitByCast = ultId >= 0 && trace.casts.some((c) => c[1] === enpc && c[2] === ultId && c[3] === npc && c[0] >= from && c[0] <= t + 0.05);
       const hitByDmg = !hitByCast && ultId >= 0 && trace.damage.some((r) => r[1] === enpc && r[2] === npc && r[3] === ultId && r[0] >= Math.floor(from) && r[0] <= t);
       const matchingMods = debuffsOnMe.filter((m) => {
         const casterHero = heroOfName(trace, m[3]);
         if (casterHero >= 0 && m[3] !== enpc) return false;
-        return matchesAbilityModifier(trace.names?.[m[2]], ult, slugPrefix, internalPrefix);
+        return matchesAbilityModifier(trace.names?.[m[2]], ult, prefixes.slugPrefix, prefixes.internalPrefix);
       });
       for (const m of matchingMods) accountedMods.add(m);
       if (hitByCast || hitByDmg || matchingMods.length > 0) {
@@ -780,12 +805,13 @@ function deathPatterns(trace, deaths, { allSources = false, includeLegacyHabitCo
  * the hero had (not the state of the game, not what could be seen).
  */
 const LEFT_UNUSED_RULE = 'most own abilities ready at the start of the window and never cast in it; then highest share of health at the start; then longest time before the first disable landed; then the earlier death';
-function leftUnused(deaths, heroKey) {
+const isNonCombatAbility = (a) => GENERIC_MAP_ABILITIES.has(a) || a.startsWith('plus_') || a.startsWith('seasonal_') || a.startsWith('special_bonus_');
+
+function leftUnused(deaths) {
   const rows = deaths.map((d) => ({
     death: d.n, clock: d.clock, killer: d.killer,
-    // The hero's own abilities, by their key: map actions every hero has (capturing an outpost, a twin gate) are not something left unused in a fight.
-    // The hero's own abilities: named after the internal slug ("queenofpain_…"), which is not always the replay's key for the hero.
-    ready_not_cast: d.ready_not_cast.filter((a) => a.startsWith(`${heroKey}_`) || a.startsWith(`${heroByKey(heroKey)?.internalSlug ?? heroKey}_`)),
+    // Exclude generic map/cosmetic abilities while keeping stolen/morphed combat abilities (Rubick, Morphling).
+    ready_not_cast: d.ready_not_cast.filter((a) => !isNonCombatAbility(a)),
     health_share_at_window_start: d.health_share_at_window_start,
     seconds_before_first_disable: d.seconds_before_first_disable,
     enemy_heroes_dealing_damage: d.enemy_heroes_dealing_damage,
@@ -863,8 +889,11 @@ export function deathContext(trace, args = {}, ctx = {}) {
     // Ready is not castable: with less mana all window long than it costs, it was never an option.
     const mana = mostMana(trace, h, from, t);
     const noMana = (a) => a.mana_cost != null && mana != null && mana < a.mana_cost;
-    const items = Object.entries(trace.items[h]).filter(([, e]) => heldAt(e, from))
-      .map(([k, e]) => ({ item: k.replace(/^item_/, ''), ...(e.cd.length ? { cooldown_left: cooldownLeft(e, from) } : {}) }));
+    const hasItems = Array.isArray(trace.items) && trace.items[h] != null && typeof trace.items[h] === 'object' && !Array.isArray(trace.items[h]);
+    const items = hasItems
+      ? Object.entries(trace.items[h]).filter(([, e]) => heldAt(e, from))
+        .map(([k, e]) => ({ item: k.replace(/^item_/, ''), ...(e.cd.length ? { cooldown_left: cooldownLeft(e, from) } : {}) }))
+      : null;
     const dmg = new Map(); const sources = new Map(); let firstHero = null; const enemyDamageSecs = []; const attackers = new Set(); let otherUnitDamage = false; let unknownDamageSource = false; let neutralOrCreepDamage = false; let ownSideCreepDamage = false;
     const myCreepSide = trace.heroes[h].team === 2 ? /goodguys/ : /badguys/;
     for (const [sec, a, target, infl, value] of trace.damage ?? []) {
@@ -873,8 +902,9 @@ export function deathContext(trace, args = {}, ctx = {}) {
       dmg.set(key, (dmg.get(key) ?? 0) + value);
       const src = `${nameOf(trace, a) ?? 'unknown'}: ${infl >= 0 ? 'abilities and items' : 'attacks'}`;
       sources.set(src, (sources.get(src) ?? 0) + value);
-      const ah = heroOfName(trace, a);
-      if (ah >= 0 && (firstHero == null || sec < firstHero)) firstHero = sec;
+      const aOwn = ownerHeroOfName(trace, a);
+      const ah = aOwn ? aOwn.hero : -1;
+      if (ah >= 0 && (aOwn.kind === 'hero' || trace.heroes[ah].team !== trace.heroes[h].team) && (firstHero == null || sec < firstHero)) firstHero = sec;
       if (ah >= 0 && trace.heroes[ah].team !== trace.heroes[h].team) {
         attackers.add(ah);
         enemyDamageSecs.push(sec);
@@ -942,6 +972,8 @@ export function deathContext(trace, args = {}, ctx = {}) {
       }
     }
     const disableSec = windowSampled ? mergedDisableSeconds(heroControls, from, t) : null;
+    const spellBlockedSec = windowSampled ? mergedKindsSeconds(heroControls, SPELL_BLOCKING_CONTROLS, from, t) : null;
+    const rootSec = windowSampled ? mergedKindsSeconds(heroControls, ['rooted'], from, t) : null;
     let lifeStart = from;
     let lastPriorDeathT = null;
     if (windowSampled) {
@@ -1027,6 +1059,8 @@ export function deathContext(trace, args = {}, ctx = {}) {
       enemy_heroes_dealing_damage: attackers.size,
       seconds_before_first_disable: disabledAt == null ? null : Math.max(0, Math.round((disabledAt - from) * 10) / 10),
       disable_seconds_in_window: disableSec,
+      spell_blocked_seconds_in_window: spellBlockedSec,
+      root_seconds_in_window: rootSec,
       control_intervals: controlChain.control_intervals,
       spell_blocked_intervals: controlChain.spell_blocked_intervals,
       continuous_spell_block_to_death_seconds: controlChain.continuous_spell_block_to_death_seconds,
@@ -1080,6 +1114,7 @@ export function deathContext(trace, args = {}, ctx = {}) {
   const killers = {};
   for (const d of all) { const k = nameOf(trace, d[2]) ?? 'unknown'; killers[k] = (killers[k] ?? 0) + 1; }
   const hasControls = Array.isArray(trace.controls) && Boolean(trace.controls[h]) && typeof trace.controls[h] === 'object' && !Array.isArray(trace.controls[h]);
+  const hasHeroItems = Array.isArray(trace.items) && trace.items[h] != null && typeof trace.items[h] === 'object' && !Array.isArray(trace.items[h]);
   const shownDeaths = args.index == null ? out : [out[args.index - 1]];
   const incompleteControlWindow = hasControls && shownDeaths.some((x) => x.spell_blocked_intervals === null);
   const anyRespawnDamageAmbiguous = shownDeaths.some((x) => x._respawn_damage_ambiguous);
@@ -1094,6 +1129,7 @@ export function deathContext(trace, args = {}, ctx = {}) {
     note: 'Control intervals (`control_intervals`, `spell_blocked_intervals`) come from 4 Hz (0.25 s) hero state samples; damage timestamps are bucketed to whole seconds (`Math.floor`). Accordingly, `unblocked_seconds_from_first_damage` gives `{ min, max }` bounds across the 1 s first-damage bucket (`min === max` when exact), and `spell_blocked_at_first_damage` is `null` whenever a control transition falls inside that bucket or sampling tolerance. Spell-blocking metrics count `stunned`, `hexed`, `silenced`, `taunted`, `feared`, `slept`, `nightmared`, and `command_restricted`, and exclude `rooted` (movement/blinks/TP) and `muted` (items only), which remain visible in `control_intervals` with `blocks_spells: false`. Unblocked seconds do not establish that a specific ability was castable or worthwhile: check cast point, channeling, target range, spell immunity, and mana.',
     gaps: [
       ...gapsFor(trace, ['vision', 'creeps', 'unused_free_abilities']),
+      ...(!hasHeroItems ? [{ topic: 'items', reason: 'items_missing_in_trace' }] : []),
       ...(autoCooldownMissing ? [{ topic: 'ability_casts', reason: 'auto_triggered_cooldowns_missing_in_trace' }] : []),
       ...(!hasControls
         ? [{ topic: 'control_intervals', reason: 'controls_missing_in_trace' }]
