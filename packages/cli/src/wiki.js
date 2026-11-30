@@ -2,7 +2,7 @@
  * Local-first, progressive Dota 2 Wiki CLI (`dota2ai wiki ...`):
  *
  *   dota2ai wiki search   <query>            [--type mechanic|hero|item] [--limit N] [--json]
- *   dota2ai wiki mechanic <name|id>          [--tables] [--links] [--live] [--json]
+ *   dota2ai wiki mechanic <name|id>          [--tables] [--links] [--offset N] [--live] [--json]
  *   dota2ai wiki hero     <hero>             [--ability <name>] [--full] [--live] [--json]
  *   dota2ai wiki item     <item>             [--live] [--json]
  *   dota2ai wiki table    <tableId>          [--hero <hero>] [--ability <name>] [--offset N] [--limit N] [--json]
@@ -23,7 +23,7 @@ import { apiError, EXIT } from './coachApi.js';
 export const WIKI_HELP = `dota2ai wiki — offline-first Dota 2 Wiki (wiki.dota2.com.cn) progressive lookup
 
   dota2ai wiki search   <query>       [--type mechanic|hero|item] [--limit N] [--json]
-  dota2ai wiki mechanic <name|id>     [--tables] [--links] [--live] [--json]
+  dota2ai wiki mechanic <name|id>     [--tables] [--links] [--offset N] [--live] [--json]
   dota2ai wiki hero     <hero>        [--ability <name>] [--full] [--live] [--json]
   dota2ai wiki item     <item>        [--live] [--json]
   dota2ai wiki table    <tableId>     [--hero <hero>] [--ability <name>] [--offset N] [--limit N] [--json]
@@ -237,15 +237,16 @@ export async function runWiki(args, { stdout = process.stdout, stderr = process.
     }
 
     if (sub === 'mechanic') {
-      const { pos, flags } = parseFlags(args.slice(2), { values: ['--lang'], booleans: ['--json', '--tables', '--links', '--live'] });
+      const { pos, flags } = parseFlags(args.slice(2), { values: ['--lang', '--offset'], booleans: ['--json', '--tables', '--links', '--live'] });
       const name = pos.join(' ').trim();
-      if (!name) throw apiError('INVALID_INPUT', 'Usage: dota2ai wiki mechanic <name|id> [--tables] [--links] [--live] [--json]');
+      if (!name) throw apiError('INVALID_INPUT', 'Usage: dota2ai wiki mechanic <name|id> [--tables] [--links] [--offset N] [--live] [--json]');
+      const offset = flags.offset ? Number(flags.offset) : 0;
       let res;
       if (flags.live) {
         const liveMod = await loadWikiModule('live.js');
-        res = liveMod ? await liveMod.fetchLiveWikiEntry({ mode: 'mechanic', name, opts }) : queryMod.wikiMechanic({ name, includeTables: Boolean(flags.tables) }, opts);
+        res = liveMod ? await liveMod.fetchLiveWikiEntry({ mode: 'mechanic', name, offset, opts }) : queryMod.wikiMechanic({ name, includeTables: Boolean(flags.tables), offset }, opts);
       } else {
-        res = queryMod.wikiMechanic({ name, includeTables: Boolean(flags.tables) }, opts);
+        res = queryMod.wikiMechanic({ name, includeTables: Boolean(flags.tables), offset }, opts);
       }
       if (res.error) {
         if (flags.json) stdout.write(`${JSON.stringify(res)}\n`);
