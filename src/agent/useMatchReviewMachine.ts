@@ -21,8 +21,8 @@ import {
 import { focusFightKey, planKey } from '../../lib/agent/plans.js';
 import { DEFAULT_AGENT_MODEL, modelId, modelLabel, modelWait, writesSlowly } from '../../lib/agent/models.js';
 
-export type Lang = 'en' | 'zh' | 'ru';
-export type Bi = { en: string; zh: string; ru?: string };
+export type Lang = 'en' | 'zh' | 'ru' | 'es';
+export type Bi = { en: string; zh: string; ru?: string; es?: string };
 
 export const MATCH_PAGE_COPY = {
   loading: { en: 'Opening the match…', zh: '正在打开对局…', ru: 'Открываем матч…' },
