@@ -3,7 +3,7 @@ import type { Bi } from './types';
 import { useLang } from './ui';
 import { internalHeaders } from '../services/analytics';
 
-export const GITHUB_ISSUES_URL = 'https://github.com/JasonSecurity/dota2-ai-es/issues';
+export const GITHUB_ISSUES_URL = 'https://github.com/JasonSecurity/dota2-ai-es';
 
 type Category = 'suggestion' | 'bug' | 'other';
 const CATEGORIES: readonly Category[] = ['suggestion', 'bug', 'other'];
@@ -19,7 +19,7 @@ const T = {
     zh: '有功能建议、发现复盘不准，或有任何想法？欢迎去 GitHub Issues 提建议、直接联系我，或在下方留言。',
     ru: 'Не хватает функции, заметили ошибку в разборе или есть идея? Создайте Issue на GitHub, напишите напрямую или оставьте сообщение ниже.',
   },
-  github: { en: 'GitHub Issues', zh: '去 GitHub Issues 提建议', ru: 'GitHub Issues' },
+  github: { en: 'Project repository', zh: '项目仓库', ru: 'Репозиторий проекта' },
   openForm: { en: 'Leave a message', zh: '直接留言', ru: 'Оставить сообщение' },
   closeForm: { en: 'Hide form', zh: '收起留言框', ru: 'Скрыть форму' },
   categoryLabel: { en: 'Topic', zh: '类型', ru: 'Тема' },
