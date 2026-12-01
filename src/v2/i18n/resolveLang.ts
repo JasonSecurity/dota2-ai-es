@@ -8,7 +8,7 @@ export type Language = 'en' | 'zh' | 'ru' | 'es';
  *
  * The browser step is opt-in (`detectBrowser: true`, wired to the build-time
  * VITE_LANG_DETECT_BROWSER=1 flag in I18nProvider); by default a first-time
- * visitor always lands on English.
+ * visitor always lands on Spanish.
  *
  * Everything DOM/storage-touching is isolated in small guarded helpers so the
  * resolution itself stays unit-testable in a node environment.
@@ -28,7 +28,7 @@ export interface ResolveLangInput {
   storedLang?: string | null;
   /** Browser language tags, e.g. navigator.languages. */
   browserLanguages?: readonly string[] | null;
-  /** Opt-in: consult `browserLanguages` (default false → English first visit). */
+  /** Opt-in: consult `browserLanguages` (default false → Spanish first visit). */
   detectBrowser?: boolean;
 }
 
