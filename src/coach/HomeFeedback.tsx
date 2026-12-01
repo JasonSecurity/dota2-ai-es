@@ -3,9 +3,7 @@ import type { Bi } from './types';
 import { useLang } from './ui';
 import { internalHeaders } from '../services/analytics';
 
-export const GITHUB_ISSUES_URL = 'https://github.com/qianhaoq/dota2.ai/issues';
-export const AUTHOR_X_URL = 'https://x.com/kilocean';
-export const AUTHOR_EMAIL = 'qianhao1229@gmail.com';
+export const GITHUB_ISSUES_URL = 'https://github.com/JasonSecurity/dota2-ai-es/issues';
 
 type Category = 'suggestion' | 'bug' | 'other';
 const CATEGORIES: readonly Category[] = ['suggestion', 'bug', 'other'];
@@ -22,8 +20,6 @@ const T = {
     ru: 'Не хватает функции, заметили ошибку в разборе или есть идея? Создайте Issue на GitHub, напишите напрямую или оставьте сообщение ниже.',
   },
   github: { en: 'GitHub Issues', zh: '去 GitHub Issues 提建议', ru: 'GitHub Issues' },
-  x: { en: 'X (@kilocean)', zh: 'X (@kilocean)', ru: 'X (@kilocean)' },
-  email: { en: AUTHOR_EMAIL, zh: AUTHOR_EMAIL, ru: AUTHOR_EMAIL },
   openForm: { en: 'Leave a message', zh: '直接留言', ru: 'Оставить сообщение' },
   closeForm: { en: 'Hide form', zh: '收起留言框', ru: 'Скрыть форму' },
   categoryLabel: { en: 'Topic', zh: '类型', ru: 'Тема' },
@@ -51,7 +47,7 @@ const T = {
   empty: { en: 'Please write a message first.', zh: '请先输入留言内容。', ru: 'Пожалуйста, введите сообщение.' },
   tooLong: { en: 'Please keep your message under 1000 characters.', zh: '留言请控制在 1000 字以内。', ru: 'Сократите сообщение до 1000 символов.' },
   rateLimited: { en: 'Too many messages sent — please try again in a few minutes.', zh: '提交太频繁了，请几分钟后再试。', ru: 'Слишком много сообщений — попробуйте через пару минут.' },
-  failed: { en: 'Could not send right now. You can also reach out via GitHub Issues or email.', zh: '暂时提交失败，也可以直接通过 GitHub Issues 或邮件联系。', ru: 'Не удалось отправить. Вы также можете написать в GitHub Issues или на почту.' },
+  failed: { en: 'Could not send right now. Please try again later or open an issue on GitHub.', zh: '暂时提交失败，请稍后重试或在 GitHub 上提交问题。', ru: 'Не удалось отправить. Попробуйте позже или создайте issue на GitHub.' },
 } as const;
 
 export const HomeFeedback: React.FC = () => {
@@ -110,12 +106,6 @@ export const HomeFeedback: React.FC = () => {
         <div className="hm-feedback-links">
           <a href={GITHUB_ISSUES_URL} target="_blank" rel="noopener noreferrer" className="hm-feedback-link is-primary">
             {L(T.github)} ↗
-          </a>
-          <a href={AUTHOR_X_URL} target="_blank" rel="noopener noreferrer" className="hm-feedback-link">
-            {L(T.x)} ↗
-          </a>
-          <a href={`mailto:${AUTHOR_EMAIL}`} className="hm-feedback-link">
-            {L(T.email)}
           </a>
           <button
             type="button"
