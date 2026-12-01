@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Shell } from '../coach/CoachApp';
 import { useLang } from '../coach/ui';
-import { OwnModelCallout } from '../coach/OwnModel';
 import { useDota2AiRuntime } from '../runtime/dota2aiRuntime';
 import { ChatRail, type ChatHandle } from './ChatRail';
 import { EvidenceCard } from './EvidenceCard';
@@ -105,7 +104,7 @@ export const AgentMatchPage: React.FC = () => {
     selectedPlayerAccountId, selectedPlayerRole, isViewingOthersHero, isConfirmedMySeat, focusAccountId, pinnedFocus,
     plan, pickPlan, focusFight, pickFocusFight, offered, defaultModel, model, pickModel, labelForModel, waitForModel,
     writtenBy, slow, goTime, workTime, hasTrace, degradedAvailable, canReview, parse, parsing,
-    state, notice, wait, waitNotice, ownModel, refreshing,
+    state, notice, wait, waitNotice, refreshing,
     awaitingReplay, retryingDownload, working, waitShown, selection,
     pickHero, go, again, retryOpen, prepareReplay, refreshAvailability,
   } = machine;
@@ -547,12 +546,11 @@ export const AgentMatchPage: React.FC = () => {
     />
   );
   const scoreboard = board && <MatchBoard report={board} hero={isTeamMode ? null : heroKey} lang={lang} replayLead={avail?.trace ? avail.radiant_gold_lead ?? avail.radiant_net_worth_lead ?? null : null} replayLeadIs={avail?.trace && avail.radiant_gold_lead ? 'gold' : 'net_worth'} />;
-  const ownModelNote = ownModel && <OwnModelCallout where="refused" daily={ownModel === 'daily'} matchId={matchId} />;
   const uploadCard = avail.can_upload_dem === true ? (
     <DemUploadCard matchId={matchId} lang={lang} onUploaded={() => { void refreshAvailability(); }} />
   ) : null;
-  const dead = (title: Bi, body: Bi, retry = false, own = false, onRetry: () => void = again, extra: React.ReactNode = null) => (
-    <Shell>{header}<div className="ag-state"><h1>{t(title)}</h1><p>{t(body)}</p>{retry && <button type="button" className="ag-btn is-primary" onClick={onRetry} disabled={Boolean(wait)}>{t(T.retry)}</button>}{(notice ?? waitNotice) && <p className="ag-warn" role="alert">{notice ?? waitNotice}</p>}{own ? <OwnModelCallout where="refused" matchId={matchId} /> : ownModelNote}{extra}</div>{scoreboard}</Shell>
+  const dead = (title: Bi, body: Bi, retry = false, _own = false, onRetry: () => void = again, extra: React.ReactNode = null) => (
+    <Shell>{header}<div className="ag-state"><h1>{t(title)}</h1><p>{t(body)}</p>{retry && <button type="button" className="ag-btn is-primary" onClick={onRetry} disabled={Boolean(wait)}>{t(T.retry)}</button>}{(notice ?? waitNotice) && <p className="ag-warn" role="alert">{notice ?? waitNotice}</p>}{extra}</div>{scoreboard}</Shell>
   );
 
   const degradedBanner = (
