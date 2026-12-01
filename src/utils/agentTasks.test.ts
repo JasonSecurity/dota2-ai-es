@@ -3,9 +3,10 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { AddressInfo } from 'node:net';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { createAgentRouter } from '../../lib/agent/router.js';
 import { createAgentService } from '../../lib/agent/service.js';
-import { createTaskAuth, createTaskDispatcher, RUN_PATH } from '../../lib/agent/tasks.js';
+import { createTaskAuth, createTaskDispatcher, GOOGLE_OIDC_CERTS_URL, RUN_PATH } from '../../lib/agent/tasks.js';
 
 const express = createRequire(import.meta.url)('express');
 const fixture = gunzipSync(readFileSync(new URL('../../packages/review-engine/test/fixtures/trace-9100904020.json.gz', import.meta.url)));
@@ -244,12 +245,70 @@ describe('the run route', () => {
     run.mockRejectedValueOnce(new Error('boom'));
     expect(await post(task, 'good')).toEqual({ status: 503, body: { status: 'interrupted' } });
   });
+  it('throttles per-IP failed auth floods with 429 without blocking valid deliveries from another IP', async () => {
+    const w = world();
+    const service = createAgentService({ traces: w.traces, docs: w.docs, complete: model().complete });
+    const app = express();
+    app.use(express.json());
+    const authCalls: string[] = [];
+    app.use(createAgentRouter({
+      service,
+      resolveClientIp: (req: any) => String(req.headers['x-test-ip'] ?? '10.0.0.1'),
+      runAuth: async (req: any) => {
+        authCalls.push(String(req.headers['x-test-ip'] ?? ''));
+        return req.headers.authorization === 'Bearer good';
+      },
+    }));
+    const server = app.listen(0, '127.0.0.1');
+    servers.push(server);
+    await new Promise((r) => server.once('listening', r));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const send = (ip: string, token?: string) => fetch(base + RUN_PATH, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-test-ip': ip,
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ kind: 'review', matchId: String(ID), hero: 'pudge' }),
+    });
+
+    for (let i = 0; i < 20; i += 1) {
+      expect((await send('198.51.100.1', 'bad')).status).toBe(403);
+    }
+    const callsBefore429 = authCalls.length;
+    const throttled = await send('198.51.100.1', 'bad');
+    expect(throttled.status).toBe(429);
+    expect(Number(throttled.headers.get('retry-after'))).toBeGreaterThan(0);
+    // 429 short-circuits BEFORE invoking runAuth.
+    expect(authCalls.length).toBe(callsBefore429);
+
+    // Legitimate Cloud Tasks delivery from another IP is unaffected.
+    const ok = await send('203.0.113.5', 'good');
+    expect(ok.status).toBe(200);
+  });
 });
 
 describe('Cloud Tasks: queueing and recognising a delivery', () => {
   const queue = 'projects/p/locations/asia-east1/queues/agent';
   const url = 'https://site.example.run.app';
   const serviceAccount = 'site@p.iam.gserviceaccount.com';
+  const key1 = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const key2 = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const attackerKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk1 = { ...key1.publicKey.export({ format: 'jwk' }), kid: 'k1', use: 'sig', alg: 'RS256' };
+  const jwk2 = { ...key2.publicKey.export({ format: 'jwk' }), kid: 'k2', use: 'sig', alg: 'RS256' };
+
+  const signJwt = (
+    payload: Record<string, any>,
+    privateKey = key1.privateKey,
+    header: Record<string, any> = { alg: 'RS256', typ: 'JWT', kid: 'k1' },
+  ) => {
+    const enc = (obj: Record<string, any>) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+    const signingInput = `${enc(header)}.${enc(payload)}`;
+    const sig = sign('RSA-SHA256', Buffer.from(signingInput, 'utf8'), privateKey).toString('base64url');
+    return `${signingInput}.${sig}`;
+  };
 
   it('queues a task that calls this service back, as its service account, with the job as the body', async () => {
     const seen: any[] = [];
@@ -272,20 +331,79 @@ describe('Cloud Tasks: queueing and recognising a delivery', () => {
     await expect(createTaskDispatcher({ queue, url, serviceAccount, fetchImpl: (async () => ({ ok: true, json: async () => ({}) })) as any })({})).rejects.toThrow('tasks_identity_failed');
   });
 
-  it('accepts only Google\'s token for this service account and this audience, not expired', async () => {
-    const good = { aud: url, email: serviceAccount, email_verified: 'true', iss: 'https://accounts.google.com', exp: '2000' };
+  it('verifies Google OIDC RS256 signatures locally via cached JWKS without letting forged floods block valid deliveries', async () => {
+    let nowMs = 1_000_000;
+    const goodClaims = { aud: url, email: serviceAccount, email_verified: true, iss: 'https://accounts.google.com', exp: 2000 };
+    const validJwt = signJwt(goodClaims, key1.privateKey, { alg: 'RS256', typ: 'JWT', kid: 'k1' });
     const asked: string[] = [];
-    const auth = (claims: any, ok = true) => createTaskAuth({ audience: url, serviceAccount, now: () => 1_000_000, fetchImpl: (async (u: string) => { asked.push(u); return { ok, json: async () => claims }; }) as any });
-    const req = { headers: { authorization: 'Bearer abc.def.ghi' } };
-    expect(await auth(good)(req)).toBe(true);
-    expect(asked[0]).toBe('https://oauth2.googleapis.com/tokeninfo?id_token=abc.def.ghi');
-    for (const wrong of [{ aud: 'https://other.example' }, { email: 'someone@gmail.com' }, { email_verified: 'false' }, { iss: 'https://evil.example' }, { exp: '999' }]) expect(await auth({ ...good, ...wrong })(req)).toBe(false);
-    expect(await auth(good, false)(req)).toBe(false);
-    // No token, or something that is not one: Google is not even asked.
-    const before = asked.length;
-    for (const headers of [{}, { authorization: 'Basic abc' }, { authorization: 'Bearer a b' }]) expect(await auth(good)({ headers })).toBe(false);
-    expect(await auth(good)(undefined as any)).toBe(false);
-    expect(asked).toHaveLength(before);
-    expect(await createTaskAuth({ audience: url, serviceAccount, fetchImpl: (async () => { throw new Error('offline'); }) as any })(req)).toBe(false);
+    let activeKeys: any[] = [jwk1];
+    const auth = createTaskAuth({
+      audience: url,
+      serviceAccount,
+      now: () => nowMs,
+      fetchImpl: (async (u: string) => {
+        asked.push(u);
+        return {
+          ok: true,
+          headers: new Headers({ 'cache-control': 'public, max-age=3600' }),
+          json: async () => ({ keys: activeKeys }),
+        };
+      }) as any,
+    });
+
+    // Malformed / wrong-claim / expired / alg:none tokens are rejected locally before ANY JWKS fetch.
+    const badBeforeWarm = [
+      {},
+      { authorization: 'Basic abc' },
+      { authorization: 'Bearer a b' },
+      { authorization: 'Bearer abc.def.ghi' },
+      { authorization: `Bearer ${signJwt({ ...goodClaims, aud: 'https://other.example' })}` },
+      { authorization: `Bearer ${signJwt({ ...goodClaims, email: 'someone@gmail.com' })}` },
+      { authorization: `Bearer ${signJwt({ ...goodClaims, email_verified: false })}` },
+      { authorization: `Bearer ${signJwt({ ...goodClaims, iss: 'https://evil.example' })}` },
+      { authorization: `Bearer ${signJwt({ ...goodClaims, exp: 999 })}` },
+      { authorization: `Bearer ${signJwt({ ...goodClaims, nbf: 1500 })}` },
+      { authorization: `Bearer ${signJwt(goodClaims, key1.privateKey, { alg: 'none', kid: 'k1' })}` },
+      { authorization: `Bearer ${signJwt(goodClaims, key1.privateKey, { alg: 'HS256', kid: 'k1' })}` },
+    ];
+    for (const headers of badBeforeWarm) expect(await auth({ headers })).toBe(false);
+    expect(await auth(undefined as any)).toBe(false);
+    expect(asked).toHaveLength(0);
+
+    // First valid token fetches Google OIDC JWKS once and verifies RS256 locally.
+    expect(await auth({ headers: { authorization: `Bearer ${validJwt}` } })).toBe(true);
+    expect(asked).toEqual([GOOGLE_OIDC_CERTS_URL]);
+
+    // 150 forged tokens signed with an attacker's key (matching aud/email/kid) trigger ZERO outbound fetches
+    // and NEVER block subsequent legitimate Cloud Tasks deliveries.
+    const forgedJwt = signJwt(goodClaims, attackerKey.privateKey, { alg: 'RS256', typ: 'JWT', kid: 'k1' });
+    for (let i = 0; i < 150; i += 1) {
+      expect(await auth({ headers: { authorization: `Bearer ${forgedJwt}` } })).toBe(false);
+    }
+    expect(asked).toHaveLength(1);
+    expect(await auth({ headers: { authorization: `Bearer ${validJwt}` } })).toBe(true);
+
+    // Unknown-kid flood within cooldown does not amplify outbound fetches.
+    const unknownKidJwt = signJwt(goodClaims, attackerKey.privateKey, { alg: 'RS256', typ: 'JWT', kid: 'evil-kid' });
+    for (let i = 0; i < 10; i += 1) {
+      expect(await auth({ headers: { authorization: `Bearer ${unknownKidJwt}` } })).toBe(false);
+    }
+    expect(asked).toHaveLength(1);
+
+    // Key rotation: after unknown-kid cooldown elapses, a token signed with rotated key k2 refreshes JWKS and succeeds.
+    nowMs += 61_000;
+    activeKeys = [jwk1, jwk2];
+    const rotatedJwt = signJwt(goodClaims, key2.privateKey, { alg: 'RS256', typ: 'JWT', kid: 'k2' });
+    expect(await auth({ headers: { authorization: `Bearer ${rotatedJwt}` } })).toBe(true);
+    expect(asked).toHaveLength(2);
+
+    // Fail-closed when JWKS fetch is offline and cache is empty.
+    const offlineAuth = createTaskAuth({
+      audience: url,
+      serviceAccount,
+      now: () => nowMs,
+      fetchImpl: (async () => { throw new Error('offline'); }) as any,
+    });
+    expect(await offlineAuth({ headers: { authorization: `Bearer ${validJwt}` } })).toBe(false);
   });
 });
