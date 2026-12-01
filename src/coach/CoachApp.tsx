@@ -300,7 +300,7 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
               </svg>
             </button>
           )}
-          <Link to={`/?lang=${lang}`} className="cx-brand" aria-label="dota2.ai home">
+          <Link to={`/?lang=${lang}`} className="cx-brand" aria-label="Dota 2 Coach ES — inicio">
             <svg className="cx-mark-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M12 2.5L21.5 12L12 21.5L2.5 12Z" stroke="currentColor" strokeWidth="1.75" fill="currentColor" fillOpacity="0.14" />
               <path d="M12 7L17 12L12 17L7 12Z" fill="currentColor" />
