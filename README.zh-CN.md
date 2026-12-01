@@ -163,7 +163,7 @@
 3. **点击左侧栏 `dota2.ai`** 打开完整复盘页与个人工作台，或在任意聊天框直接说：*「复盘我的 Dota 2 比赛 9100904020，我玩的是兽王。」*
 
 <details>
-<summary><b>Linux / 命令行安装（<code>dsh web</code>）与 6 个本地会话工具</b></summary>
+<summary><b>Linux / 命令行安装（<code>dsh web</code>）与 9 个本地会话工具</b></summary>
 
 需要 Node 24.9+ 与 DSH `0.2.x`（`>= 0.2.1-rc.3`）：
 
@@ -173,7 +173,7 @@ dsh plugin --profile web add @qianhaoq/dsh-dota2ai
 DEEPSEEK_API_KEY=sk-... dsh web
 ```
 
-共享本地 `$DSH_HOME/dota2ai` 缓存，内置 6 个会话工具（详见 [`packages/dsh`](packages/dsh/README.md)）：
+共享本地 `$DSH_HOME/dota2ai` 缓存，内置 9 个会话工具（详见 [`packages/dsh`](packages/dsh/README.md)）：
 
 | 工具 | 做什么 |
 | --- | --- |
@@ -183,6 +183,9 @@ DEEPSEEK_API_KEY=sk-... dsh web
 | `dota2ai_replay_ask` | 基于已解析录像轨迹回答赛后追问（支持 `en \| zh \| ru`） |
 | `dota2ai_hero_matchup` | 职业局与分段位英雄克制与出装参考 |
 | `dota2ai_wiki_lookup` | 离线优先刀塔百科机制、公式、英雄/物品边界规则、交互表与 `mode="interact"` 跨英雄/物品交互矩阵 |
+| `dota2ai_focus_check` | 用你的 DSH 模型结合录像依据，检验置顶练习课题在本局是否执行到位 |
+| `dota2ai_player_trends` | 基于本地已解析录像生成分角色（核心 vs 辅助）跨场习惯快照与演进趋势 |
+| `dota2ai_patch_advisor` | 用你的 DSH 模型结合 Valve 更新日志、STRATZ 胜率变化与离线百科回答版本与环境问题 |
 
 </details>
 
@@ -263,7 +266,7 @@ server.js                         Express 主服务
 | **低成本出装定向探测** | `node scripts/probe-chat.mjs <traces 目录> --lang zh --players <match>.<hero>,… --kinds answer_to_top_killer --repeat 10` |
 | **整局复盘评测与共享基线** | `node scripts/eval-run.mjs --traces <目录> --out <目录> [--games <match>.<hero>,…] [--runs N] [--concurrency 4]` · `scripts/eval-baseline.mjs pull\|push` |
 | **离线 Rubric 评分与可选语义裁判** | `node scripts/eval-review.mjs <reviews 目录> [--rubrics evals/reviews] [--baseline base.json] [--judge --budget 2 --floor 50]` |
-| **读者反馈审计与 Rubric 飞轮** | `node scripts/feedback-report.mjs <feedback 目录> [--markdown] [--include-internal]` · `scripts/feedback-to-rubric.mjs <feedback 目录> [--out evals/reviews] [--include-internal]` |
+| **读者反馈审计与 Rubric 飞轮** | `node scripts/feedback-report.mjs <feedback 目录> [--markdown] [--include-internal]` · `scripts/feedback-to-rubric.mjs <feedback 目录> [--out evals/reviews] [--include-internal]` · `node scripts/feedback-flywheel.mjs <feedback 目录> [--reviews <目录>] [--out evals/reviews] [--min-votes 2] [--min-fact-votes 1] [--reasons <列表>] [--overwrite-drafts] [--dry-run] [--report-md <文件>] [--report-json <文件>] [--json]` |
 | **零 LLM 离线分诊报告** | `node scripts/triage-report.mjs <目录> [--days 7] [--prompt-version N] [--include-internal] [--markdown\|--json] [--out triage.md] [--json-out triage.json]` |
 | **高分段/职业参照语料采集**（零模型调用） | `node scripts/corpus-collect.mjs --out <目录> [--source mixed\|pro\|public] [--max 30] [--days 14] [--min-rank 60] [--patch <版本>] [--reserve 400] [--extract <路径>] [--gcs gs://...] [--dry-run] [--json]` |
 | **同英雄位置基准与 1–5 号位校准** | `node scripts/corpus-benchmarks.mjs <traces 目录> [--matches <目录>] [--out <文件>] [--out-dir <目录>] [--manifest <文件>] [--min-sample 30] [--bracket all\|under_40\|from_40_to_59\|from_60] [--patch <版本>] [--coverage] [--json]` · `node scripts/calibrate.mjs --by-bracket` · `node scripts/calibrate-role.mjs <traces> <matches>` |

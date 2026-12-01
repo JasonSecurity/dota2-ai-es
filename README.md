@@ -163,7 +163,7 @@ Run the complete `dota2.ai` review workspace natively inside the **[DeepSeek Har
 3. **Click `dota2.ai` in the left sidebar** to open the full match review & cockpit page — or ask directly in chat: *"Review my Dota 2 match 9100904020 — I played Beastmaster."*
 
 <details>
-<summary><b>Linux / terminal setup (<code>dsh web</code>) &amp; the 6 local DSH session tools</b></summary>
+<summary><b>Linux / terminal setup (<code>dsh web</code>) &amp; the 9 local DSH session tools</b></summary>
 
 Requires Node 24.9+ and DSH `0.2.x` (`>= 0.2.1-rc.3`):
 
@@ -173,7 +173,7 @@ dsh plugin --profile web add @qianhaoq/dsh-dota2ai
 DEEPSEEK_API_KEY=sk-... dsh web
 ```
 
-Shared local `$DSH_HOME/dota2ai` cache with 6 session tools ([`packages/dsh`](packages/dsh/README.md)):
+Shared local `$DSH_HOME/dota2ai` cache with 9 session tools ([`packages/dsh`](packages/dsh/README.md)):
 
 | Tool | What it does |
 | --- | --- |
@@ -183,6 +183,9 @@ Shared local `$DSH_HOME/dota2ai` cache with 6 session tools ([`packages/dsh`](pa
 | `dota2ai_replay_ask` | Follow-up Q&A backed by the parsed replay trace (`en \| zh \| ru`) |
 | `dota2ai_hero_matchup` | Hero-vs-hero matchup stats from pro games and rank brackets |
 | `dota2ai_wiki_lookup` | Offline-first Dota 2 Wiki mechanics, formulas, hero/item edge cases, interaction tables & `mode="interact"` matrices |
+| `dota2ai_focus_check` | Evaluate a pinned Focus Card against a parsed match using your DSH model & replay evidence |
+| `dota2ai_player_trends` | Role-segmented cross-match habits & trajectory (`core` vs `support`) from cached replays |
+| `dota2ai_patch_advisor` | Live patch & meta Q&A powered by your DSH model grounded in Valve notes, STRATZ deltas & Wiki/KB |
 
 </details>
 
@@ -263,7 +266,7 @@ Pre-PR gate: `npx tsc --noEmit && node --check server.js && npm run build && npm
 | **Cheap targeted item probe** | `node scripts/probe-chat.mjs <traces dir> --lang zh --players <match>.<hero>,… --kinds answer_to_top_killer --repeat 10` |
 | **Full review eval &amp; shared baseline** | `node scripts/eval-run.mjs --traces <dir> --out <dir> [--games <match>.<hero>,…] [--runs N] [--concurrency 4]` · `scripts/eval-baseline.mjs pull\|push` |
 | **Offline rubric scoring &amp; optional judge** | `node scripts/eval-review.mjs <reviews dir> [--rubrics evals/reviews] [--baseline base.json] [--judge --budget 2 --floor 50]` |
-| **Feedback audit &amp; rubric flywheel** | `node scripts/feedback-report.mjs <feedback dir> [--markdown] [--include-internal]` · `scripts/feedback-to-rubric.mjs <feedback dir> [--out evals/reviews] [--include-internal]` |
+| **Feedback audit &amp; rubric flywheel** | `node scripts/feedback-report.mjs <feedback dir> [--markdown] [--include-internal]` · `scripts/feedback-to-rubric.mjs <feedback dir> [--out evals/reviews] [--include-internal]` · `node scripts/feedback-flywheel.mjs <feedback dir> [--reviews <dir>] [--out evals/reviews] [--min-votes 2] [--min-fact-votes 1] [--reasons <csv>] [--overwrite-drafts] [--dry-run] [--report-md <file>] [--report-json <file>] [--json]` |
 | **Zero-LLM offline triage** | `node scripts/triage-report.mjs <dir> [--days 7] [--prompt-version N] [--include-internal] [--markdown\|--json] [--out triage.md] [--json-out triage.json]` |
 | **Corpus replay collection** (zero LLM) | `node scripts/corpus-collect.mjs --out <dir> [--source mixed\|pro\|public] [--max 30] [--days 14] [--min-rank 60] [--patch <name>] [--reserve 400] [--extract <bin>] [--gcs gs://...] [--dry-run] [--json]` |
 | **Corpus benchmarks &amp; role calibration** | `node scripts/corpus-benchmarks.mjs <traces dir> [--matches <dir>] [--out <file>] [--out-dir <dir>] [--manifest <file>] [--min-sample 30] [--bracket all\|under_40\|from_40_to_59\|from_60] [--patch <name>] [--coverage] [--json]` · `node scripts/calibrate.mjs --by-bracket` · `node scripts/calibrate-role.mjs <traces> <matches>` |
