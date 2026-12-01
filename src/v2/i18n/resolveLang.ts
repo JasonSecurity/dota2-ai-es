@@ -2,7 +2,7 @@ export type Language = 'en' | 'zh' | 'ru' | 'es';
 
 /**
  * Pure language resolution for the d2ai shell. Priority:
- *   URL ?lang= (en|zh|ru|es) > localStorage `d2ai.lang` > browser language > 'en'
+ *   URL ?lang= (en|zh|ru|es) > localStorage `d2ai.lang` > browser language > 'es'
  * Invalid values are ignored at every step. Browser languages starting with
  * "zh" (zh-CN, zh-TW, …) map to zh, and "ru" (ru, ru-RU, …) map to ru.
  *
@@ -46,7 +46,7 @@ export function resolveLang({ urlLang, storedLang, browserLanguages, detectBrows
       if (lower.startsWith('ru')) return 'ru';
     }
   }
-  return 'en';
+  return 'es';
 }
 
 /** localStorage read guarded for Safari private mode and SSR-ish contexts. */
