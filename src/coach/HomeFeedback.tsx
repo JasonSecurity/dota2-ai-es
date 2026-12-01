@@ -15,9 +15,9 @@ const T = {
     ru: 'Обратная связь и предложения',
   },
   sub: {
-    en: 'Missing a feature, found a wrong read, or want to suggest an improvement? Open an issue on GitHub, reach out directly, or leave a note below.',
-    zh: '有功能建议、发现复盘不准，或有任何想法？欢迎去 GitHub Issues 提建议、直接联系我，或在下方留言。',
-    ru: 'Не хватает функции, заметили ошибку в разборе или есть идея? Создайте Issue на GitHub, напишите напрямую или оставьте сообщение ниже.',
+    en: 'Missing a feature, found a wrong read, or want to suggest an improvement? Use the feedback form below to tell us.',
+    zh: '有功能建议、发现分析不准确，或有任何想法？请使用下方表单告诉我们。',
+    ru: 'Не хватает функции, заметили ошибку в разборе или есть идея? Напишите нам через форму ниже.',
   },
   github: { en: 'Project repository', zh: '项目仓库', ru: 'Репозиторий проекта' },
   openForm: { en: 'Leave a message', zh: '直接留言', ru: 'Оставить сообщение' },
@@ -47,7 +47,7 @@ const T = {
   empty: { en: 'Please write a message first.', zh: '请先输入留言内容。', ru: 'Пожалуйста, введите сообщение.' },
   tooLong: { en: 'Please keep your message under 1000 characters.', zh: '留言请控制在 1000 字以内。', ru: 'Сократите сообщение до 1000 символов.' },
   rateLimited: { en: 'Too many messages sent — please try again in a few minutes.', zh: '提交太频繁了，请几分钟后再试。', ru: 'Слишком много сообщений — попробуйте через пару минут.' },
-  failed: { en: 'Could not send right now. Please try again later or open an issue on GitHub.', zh: '暂时提交失败，请稍后重试或在 GitHub 上提交问题。', ru: 'Не удалось отправить. Попробуйте позже или создайте issue на GitHub.' },
+  failed: { en: 'Could not send right now. Please try again later.', zh: '暂时提交失败，请稍后重试。', ru: 'Не удалось отправить. Попробуйте позже.' },
 } as const;
 
 export const HomeFeedback: React.FC = () => {
