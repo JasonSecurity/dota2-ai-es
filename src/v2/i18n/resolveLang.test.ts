@@ -17,20 +17,20 @@ describe('resolveLang', () => {
     expect(resolveLang({ browserLanguages: ['zh-TW'], detectBrowser: true })).toBe('zh');
     expect(resolveLang({ browserLanguages: ['en-US'], detectBrowser: true })).toBe('en');
     expect(resolveLang({ browserLanguages: ['es-PE'], detectBrowser: true })).toBe('es');
-    expect(resolveLang({})).toBe('en');
+    expect(resolveLang({})).toBe('es');
   });
 
-  it('ignores the browser by default (first visit lands on English)', () => {
-    expect(resolveLang({ browserLanguages: ['zh-CN'] })).toBe('en');
-    expect(resolveLang({ browserLanguages: ['zh-TW'], detectBrowser: false })).toBe('en');
+  it('ignores the browser by default (first visit lands on Spanish)', () => {
+    expect(resolveLang({ browserLanguages: ['zh-CN'] })).toBe('es');
+    expect(resolveLang({ browserLanguages: ['zh-TW'], detectBrowser: false })).toBe('es');
     expect(resolveLang({ browserLanguages: ['zh'], detectBrowser: true })).toBe('zh');
   });
 
   it('ignores invalid values at every step', () => {
     expect(resolveLang({ urlLang: 'fr', storedLang: 'zh' })).toBe('zh');
     expect(resolveLang({ urlLang: '', storedLang: 'english', browserLanguages: ['zh'], detectBrowser: true })).toBe('zh');
-    expect(resolveLang({ urlLang: 'ZH' })).toBe('en'); // case-sensitive: only exact en|zh
-    expect(resolveLang({ urlLang: null, storedLang: null, browserLanguages: null, detectBrowser: true })).toBe('en');
+    expect(resolveLang({ urlLang: 'ZH' })).toBe('es'); // case-sensitive: only exact en|zh
+    expect(resolveLang({ urlLang: null, storedLang: null, browserLanguages: null, detectBrowser: true })).toBe('es');
   });
 
   it('maps zh-CN/zh-TW and ru-RU browser languages when detection is enabled', () => {
