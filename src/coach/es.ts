@@ -188,7 +188,6 @@ export const spanishCopy: Readonly<Record<string, string>> = {
   'What a replay does not hold — vision, voice chat — the coach says it cannot see.': 'El entrenador indicará qué información no aparece en la repetición, como la visión o el chat de voz.',
   'Where to use it': 'Dónde utilizarlo',
   'Copy': 'Copiar',
-  'Copied': 'Copiado',
   'Your agent': 'Tu agente',
   'One line connects it:': 'Se conecta con una sola línea:',
   'Then just say:': 'Después, solo tienes que decir:',
@@ -260,6 +259,5 @@ export const spanishCopy: Readonly<Record<string, string>> = {
   'DSH CLI commands': 'Comandos de DSH CLI',
   'install message': 'mensaje de instalación',
   'Or send this to any AI agent': 'O envía esto a cualquier agente de IA',
-  'Your agent': 'Tu agente',
   'OpenDota / Dotabuff / STRATZ link': 'enlace de OpenDota / Dotabuff / STRATZ',
 };
