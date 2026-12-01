@@ -631,7 +631,6 @@ export const AgentMatchPage: React.FC = () => {
                 {t(TEAM_MODE_COPY.parseBtn)}
               </button>
               {(notice ?? waitNotice) && <p className="ag-warn" role="alert">{notice ?? waitNotice}</p>}
-              {ownModelNote}
             </div>
           </div>
           {scoreboard}
@@ -774,7 +773,6 @@ export const AgentMatchPage: React.FC = () => {
                   )}
                 </div>
                 {(notice ?? waitNotice ?? refreshFailedMsg) && <p className="ag-warn" role="alert">{notice ?? waitNotice ?? refreshFailedMsg}</p>}
-                {ownModelNote}
               </aside>
             )}
             {focusCheckBanner}
@@ -899,7 +897,6 @@ export const AgentMatchPage: React.FC = () => {
               <button type="button" className="ag-btn is-primary" onClick={go} disabled={Boolean(wait)}>{t(degradedAvailable ? T.degradedGo : T.go)}</button>
               {state?.status === 'unknown_hero' && <p className="ag-warn">{t(T.unknownHero)}</p>}
               {(notice ?? waitNotice) && <p className="ag-warn" role="alert">{notice ?? waitNotice}</p>}
-              {ownModelNote}
               <p className="ag-cache-boundary is-start">{t(inDsh ? T.cacheStartDsh : T.cacheStartWeb)}</p>
             </div>
             <fieldset className="ag-planpick ag-recall">
