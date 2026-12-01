@@ -19,7 +19,7 @@ import {
 import { extractVanityName, parseAccountInput, reviewedMatches } from './accountInput';
 import type { Bi, Finding, RecentMatch, RecentMatches } from './types';
 import { SafeImg, clock, useLang, type Lang } from './ui';
-import { AccessModes, HowItWorks } from './HomeBlocks';
+import { HowItWorks } from './HomeBlocks';
 import { PROJECT_URL, HomeFeedback } from './HomeFeedback';
 import { accessSnippets } from './accessSnippets';
 import { QuickJump, detectSmartInput } from './QuickJump';
@@ -39,7 +39,6 @@ import {
 } from './goalStore';
 import { useCanGoBack } from './panelHistory';
 import { useDota2AiRuntime } from '../runtime/dota2aiRuntime';
-import { OwnModelBanner, OwnModelCallout } from './OwnModel';
 import { MyCockpit } from './MyCockpit';
 import { AccountMenu } from '../user/AccountMenu';
 import { formatRankTier } from '../user/rankTier';
@@ -225,7 +224,7 @@ const UI = {
   rateLimited: { en: 'Slow down a little — too many requests from your network.', zh: '请求太频繁了，请稍等。', ru: 'Слишком много запросов с вашей сети — подождите немного.' },
   insufficient: { en: 'This match’s player data is not available yet. That is usual for a game that ended a few minutes ago: try again shortly.', zh: '这场比赛的玩家数据还没准备好。比赛刚结束的几分钟内常会这样，请稍后重试。', ru: 'Данные игроков ещё не готовы. Для только что завершённых матчей это нормально — попробуйте через пару минут.' },
   internalError: { en: 'We could not build this review. The fault is on our side, not in your match ID. Try again in a moment.', zh: '复盘生成失败。这是我们这边的问题，不是你的比赛 ID 有误。请稍后重试。', ru: 'Не удалось собрать разбор. Ошибка на нашей стороне — попробуйте чуть позже.' },
-  network: { en: 'Could not reach dota2.ai. Check your connection and try again.', zh: '连不上 dota2.ai，请检查网络后重试。', ru: 'Нет связи с dota2.ai. Проверьте подключение и повторите.' },
+  network: { en: 'Could not reach Dota 2 Coach ES. Check your connection and try again.', zh: '无法连接 Dota 2 Coach ES，请检查网络后重试。', ru: 'Нет связи с Dota 2 Coach ES. Проверьте подключение и повторите.' },
   retry: { en: 'Try again', zh: '重试', ru: 'Повторить' },
   refreshFailed: { en: 'Could not update the report — what you see may not reflect your latest change.', zh: '报告没能更新——当前显示的可能不是你最新的选择。', ru: 'Не удалось обновить отчёт.' },
   newMatch: { en: 'Another match', zh: '换一场', ru: 'Другой матч' },
@@ -240,7 +239,7 @@ const UI = {
   share: { en: 'Copy my link', zh: '复制我的链接', ru: 'Копировать ссылку' },
   shareTeam: { en: 'Send to my team', zh: '发给队友', ru: 'Отправить команде' },
   shareTeamText: {
-    en: 'Our game #{id} reviewed by dota2.ai — pick your hero and see the one thing worth fixing:',
+    en: 'Our game #{id} reviewed by Dota 2 Coach ES — pick your hero and see the one thing worth fixing:',
     zh: '我们那局 #{id} 的复盘（dota2.ai）——点开选你玩的英雄，看看你最该改的一件事：',
     ru: 'Разбор нашей игры #{id} на dota2.ai — выберите своего героя и посмотрите, что стоит исправить:',
   },
@@ -249,7 +248,7 @@ const UI = {
   footer: { en: 'Not affiliated with Valve. Reviews are read from the game\'s replay; scoreboards from OpenDota.', zh: '粉丝项目，与 Valve 无关。复盘读的是对局录像；记分板来自 OpenDota。', ru: 'Не связано с Valve. Разборы строятся по реплею матча; таблицы — из OpenDota.' },
   parsed: { en: 'Parsed', zh: '已解析', ru: 'Разобран' },
   fromSteamGc: { en: 'Scoreboard from Valve’s game coordinator (OpenDota unavailable): no timeline yet', zh: '数据来自 Valve 游戏协调器（OpenDota 暂不可用）：只有终局记分板，暂无时间线', ru: 'Таблица из Valve Game Coordinator (OpenDota недоступна): таймлайна пока нет' },
-  fromSteamGcParsed: { en: 'Parsed by dota2.ai from Valve’s replay (OpenDota unavailable): no percentile comparison', zh: '由 dota2.ai 解析 Valve 录像（OpenDota 暂不可用）：暂无百分位对比', ru: 'Разобрано dota2.ai из реплея Valve (OpenDota недоступна): без процентилей' },
+  fromSteamGcParsed: { en: 'Parsed by Dota 2 Coach ES from Valve’s replay (OpenDota unavailable): no percentile comparison', zh: '由 dota2.ai 解析 Valve 录像（OpenDota 暂不可用）：暂无百分位对比', ru: 'Разобрано dota2.ai из реплея Valve (OpenDota недоступна): без процентилей' },
   fromStratz: { en: 'Data from STRATZ (OpenDota unavailable)', zh: '数据来自 STRATZ（OpenDota 暂不可用）', ru: 'Данные из STRATZ (OpenDota недоступна)' },
   copied: { en: 'Copied', zh: '已复制', ru: 'Скопировано' },
 } satisfies Record<string, Bi | Record<string, Bi>>;
@@ -284,7 +283,6 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
   const navigate = useNavigate();
   return (
     <div className="cx">
-      <OwnModelBanner isHome={isHome} />
       <header className="cx-top">
         <div className="cx-top-left">
           {inDsh && canGoBack && (
@@ -327,7 +325,7 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
       <footer className="cx-foot">
         <span className="cx-foot-note">{L(UI.footer)}</span>
         <nav className="cx-foot-links" aria-label="Links">
-          <a href={GITHUB_ISSUES_URL} target="_blank" rel="noopener noreferrer">Código y sugerencias</a>
+          <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer">Código y sugerencias</a>
         </nav>
       </footer>
     </div>
@@ -1141,7 +1139,6 @@ export const CoachHome: React.FC = () => {
                   </Link>
                 </div>
                 {error && <p className="cx-err" role="alert">{L(error === 'vanity' ? UI.accountVanity : error === 'account' ? UI.accountInvalid : UI.invalid)}</p>}
-                <OwnModelCallout where="home" />
               </div>
             </section>
 
@@ -1151,7 +1148,6 @@ export const CoachHome: React.FC = () => {
         </div>
       )}
 
-      {!inDsh && <AccessModes matchId={EXAMPLE_MATCH} onWeb={focusInput} />}
 
       {/* The patch, one block: Valve's news as its top strip, the advisor under it. */}
       <div className="hm-patch">
