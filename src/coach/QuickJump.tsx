@@ -52,7 +52,7 @@ const T = {
   clear: { en: 'Clear input', zh: '清空输入', ru: 'Очистить поле' },
   matchTab: { en: 'Match ID / URL', zh: '比赛 ID / 链接', ru: 'ID матча / ссылка' },
   accountTab: { en: 'Steam friend code', zh: 'Steam 好友码', ru: 'Код друга Steam' },
-  matchPlaceholder: { en: 'Match ID or OpenDota / Dotabuff / STRATZ link', zh: '比赛 ID，或 OpenDota / Dotabuff / STRATZ 链接', ru: 'ID матча или ссылка OpenDota / Dotabuff / STRATZ' },
+  matchPlaceholder: { en: 'Match ID or Dota 2 match link', zh: '比赛 ID，或 OpenDota / Dotabuff / STRATZ 链接', ru: 'ID матча или ссылка OpenDota / Dotabuff / STRATZ' },
   accountPlaceholder: { en: 'Friend code, SteamID64 or profile link', zh: '好友码、SteamID64 或个人资料链接', ru: 'Код друга, SteamID64 или ссылка на профиль' },
   goMatch: { en: 'Open review', zh: '打开复盘', ru: 'Открыть разбор' },
   goAccount: { en: 'Show recent games', zh: '查看最近比赛', ru: 'Недавние матчи' },

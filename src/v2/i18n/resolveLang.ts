@@ -1,14 +1,14 @@
-export type Language = 'en' | 'zh' | 'ru';
+export type Language = 'en' | 'zh' | 'ru' | 'es';
 
 /**
  * Pure language resolution for the d2ai shell. Priority:
- *   URL ?lang= (en|zh|ru) > localStorage `d2ai.lang` > browser language > 'en'
+ *   URL ?lang= (en|zh|ru|es) > localStorage `d2ai.lang` > browser language > 'es'
  * Invalid values are ignored at every step. Browser languages starting with
- * "zh" (zh-CN, zh-TW, …) map to zh, and "ru" (ru, ru-RU, …) map to ru.
+ * "zh" (zh-CN, zh-TW, …) map to zh, "es" (es-PE, …) to es, and "ru" (ru, ru-RU, …) to ru.
  *
  * The browser step is opt-in (`detectBrowser: true`, wired to the build-time
  * VITE_LANG_DETECT_BROWSER=1 flag in I18nProvider); by default a first-time
- * visitor always lands on English.
+ * visitor always lands on Spanish.
  *
  * Everything DOM/storage-touching is isolated in small guarded helpers so the
  * resolution itself stays unit-testable in a node environment.
@@ -17,7 +17,7 @@ export type Language = 'en' | 'zh' | 'ru';
 export const LANG_STORAGE_KEY = 'd2ai.lang';
 
 export function normalizeLang(value: unknown): Language | null {
-  if (value === 'en' || value === 'zh' || value === 'ru') return value;
+  if (value === 'en' || value === 'zh' || value === 'ru' || value === 'es') return value;
   return null;
 }
 
@@ -28,7 +28,7 @@ export interface ResolveLangInput {
   storedLang?: string | null;
   /** Browser language tags, e.g. navigator.languages. */
   browserLanguages?: readonly string[] | null;
-  /** Opt-in: consult `browserLanguages` (default false → English first visit). */
+  /** Opt-in: consult `browserLanguages` (default false → Spanish first visit). */
   detectBrowser?: boolean;
 }
 
@@ -42,10 +42,11 @@ export function resolveLang({ urlLang, storedLang, browserLanguages, detectBrows
       if (typeof tag !== 'string') continue;
       const lower = tag.toLowerCase();
       if (lower.startsWith('zh')) return 'zh';
+      if (lower.startsWith('es')) return 'es';
       if (lower.startsWith('ru')) return 'ru';
     }
   }
-  return 'en';
+  return 'es';
 }
 
 /** localStorage read guarded for Safari private mode and SSR-ish contexts. */
@@ -76,10 +77,10 @@ export function browserLanguageTags(): readonly string[] {
   }
 }
 
-/** `<html lang>`: 'en', 'zh-CN' (never bare 'zh'), or 'ru'. */
+/** `<html lang>`: 'en', 'zh-CN' (never bare 'zh'), 'ru', or 'es'. */
 export function applyDocumentLang(lang: Language): void {
   try {
-    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang === 'ru' ? 'ru' : 'en';
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang === 'ru' ? 'ru' : lang === 'es' ? 'es' : 'en';
   } catch {
     /* no document (tests/SSR): skip */
   }

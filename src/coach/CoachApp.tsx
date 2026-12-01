@@ -19,8 +19,8 @@ import {
 import { extractVanityName, parseAccountInput, reviewedMatches } from './accountInput';
 import type { Bi, Finding, RecentMatch, RecentMatches } from './types';
 import { SafeImg, clock, useLang, type Lang } from './ui';
-import { AccessModes, HowItWorks } from './HomeBlocks';
-import { AUTHOR_EMAIL, AUTHOR_X_URL, GITHUB_ISSUES_URL, HomeFeedback } from './HomeFeedback';
+import { HowItWorks } from './HomeBlocks';
+import { PROJECT_URL, HomeFeedback } from './HomeFeedback';
 import { accessSnippets } from './accessSnippets';
 import { QuickJump, detectSmartInput } from './QuickJump';
 import { CURRENT_PATCH, SHIPPED_NEWS, itemIcon, readPatchNews, type PatchNews as PatchNewsData } from './patch';
@@ -39,7 +39,6 @@ import {
 } from './goalStore';
 import { useCanGoBack } from './panelHistory';
 import { useDota2AiRuntime } from '../runtime/dota2aiRuntime';
-import { OwnModelBanner, OwnModelCallout } from './OwnModel';
 import { MyCockpit } from './MyCockpit';
 import { AccountMenu } from '../user/AccountMenu';
 import { formatRankTier } from '../user/rankTier';
@@ -67,7 +66,7 @@ export { SafeImg };
 const UI = {
   tagline: { en: 'A Dota 2 coach that watches the replay.', zh: '看录像复盘的 Dota 2 教练。', ru: 'Тренер по Dota 2, который смотрит ваш реплей.' },
   heroTitle: { en: 'Paste a match.\nGet a coach’s read.', zh: '贴一场比赛，\n得到一份教练复盘。', ru: 'Вставьте матч.\nПолучите разбор тренера.' },
-  placeholder: { en: 'Match ID or OpenDota / Dotabuff / STRATZ link', zh: '比赛 ID，或 OpenDota / Dotabuff / STRATZ 链接', ru: 'ID матча или ссылка OpenDota / Dotabuff / STRATZ' },
+  placeholder: { en: 'Match ID or Dota 2 match link', zh: '比赛 ID，或 OpenDota / Dotabuff / STRATZ 链接', ru: 'ID матча или ссылка OpenDota / Dotabuff / STRATZ' },
   review: { en: 'Review', zh: '开始复盘', ru: 'Разобрать' },
   clearInput: { en: 'Clear input', zh: '清空输入', ru: 'Очистить поле' },
   invalid: { en: 'That does not look like a match ID.', zh: '这看起来不是一个比赛 ID。', ru: 'Это не похоже на ID матча.' },
@@ -207,25 +206,25 @@ const UI = {
   converted: { en: '→ objective lost', zh: '→ 丢了目标', ru: '→ потерян объект' },
   cantSee: { en: 'Not parsed yet — here is what we can’t see', zh: '比赛尚未解析——以下内容暂时看不到', ru: 'Матч ещё не разобран — вот чего мы не видим' },
   cantSeeSub: {
-    en: 'OpenDota has not parsed the replay. The read above uses end-of-game data only. Parsing usually takes a few minutes while the replay is still available.',
-    zh: 'OpenDota 还没有解析这场录像，上面的结论只用了终局数据。录像仍可下载时，解析通常需要几分钟。',
-    ru: 'OpenDota ещё не разобрала реплей. Выводы выше основаны только на итоговой статистике.',
+    en: 'The replay has not been parsed yet. The summary above uses end-of-game data only. A full review becomes available after the replay is analyzed.',
+    zh: '这场比赛的录像还没有解析。上面的结论只使用了终局数据；完整分析需要先解析录像。',
+    ru: 'Реплей ещё не разобран. Выводы выше основаны только на итоговой статистике; для полного анализа нужно обработать запись.',
   },
   partialGaps: { en: 'This parse does not include', zh: '这次解析未包含', ru: 'В этом разборе отсутствуют' },
   parseBtn: { en: 'Parse this match', zh: '解析这场比赛', ru: 'Разобрать матч' },
   parsePending: { en: 'Parse requested — checking every 20 seconds…', zh: '已提交解析——每 20 秒检查一次…', ru: 'Разбор запрошен — проверяем каждые 20 с…' },
   parseThrottled: { en: 'Too many parse requests right now. Try again in a minute.', zh: '解析请求太多，请一分钟后再试。', ru: 'Слишком много запросов разбора. Попробуйте через минуту.' },
-  parseFailed: { en: 'OpenDota could not take the request. The replay may have expired.', zh: 'OpenDota 没有接受请求，录像可能已过期。', ru: 'OpenDota не приняла запрос. Возможно, реплей уже устарел.' },
+  parseFailed: { en: 'The replay analysis could not be requested. The replay may have expired.', zh: '无法请求分析，录像可能已经过期。', ru: 'Не удалось запросить анализ. Возможно, реплей уже недоступен.' },
   parsedReady: { en: 'Full parse is ready — the review now includes laning, deaths and the gold graph.', zh: '解析完成——复盘已加入对线、阵亡与经济曲线。', ru: 'Полный разбор готов — добавлены линии, смерти и график золота.' },
   parseFailedSelf: { en: 'The parse did not go through. Try again in a minute.', zh: '解析没有成功，请一分钟后再试。', ru: 'Разбор не удался. Попробуйте через минуту.' },
   parseGone: { en: 'Valve no longer has this replay (replays are kept about two weeks), so this match cannot be parsed.', zh: 'Valve 已不再保存这场比赛的录像（录像大约保留两周），无法解析这场比赛。', ru: 'У Valve больше нет этого реплея (они хранятся около двух недель), разобрать матч невозможно.' },
   parseGaveUp: { en: 'Still not parsed after 10 minutes. Come back later; the link keeps working.', zh: '10 分钟后仍未解析完成。稍后再来，链接一直有效。', ru: 'Спустя 10 минут разбор всё ещё не готов. Зайдите позже — ссылка останется рабочей.' },
-  notFound: { en: 'OpenDota does not know this match. Check the ID — private or very new matches may not be visible yet.', zh: 'OpenDota 找不到这场比赛。请检查 ID——私密比赛或刚结束的比赛可能暂时不可见。', ru: 'OpenDota не нашла этот матч. Проверьте ID — приватные или только что завершившиеся матчи могут быть скрыты.' },
-  upstream: { en: 'OpenDota did not answer in time. Try again in a moment.', zh: 'OpenDota 暂时没有响应，请稍后重试。', ru: 'OpenDota не ответила вовремя. Попробуйте чуть позже.' },
+  notFound: { en: 'This match could not be found. Check the ID — private or very new matches may not be visible yet.', zh: '找不到这场比赛。请检查 ID；私密比赛或刚结束的比赛可能暂时不可见。', ru: 'Матч не найден. Проверьте ID — приватные или только что завершившиеся матчи могут быть скрыты.' },
+  upstream: { en: 'The match data service did not answer in time. Try again in a moment.', zh: '服务暂时没有响应，请稍后重试。', ru: 'Сервис не ответил вовремя. Попробуйте чуть позже.' },
   rateLimited: { en: 'Slow down a little — too many requests from your network.', zh: '请求太频繁了，请稍等。', ru: 'Слишком много запросов с вашей сети — подождите немного.' },
   insufficient: { en: 'This match’s player data is not available yet. That is usual for a game that ended a few minutes ago: try again shortly.', zh: '这场比赛的玩家数据还没准备好。比赛刚结束的几分钟内常会这样，请稍后重试。', ru: 'Данные игроков ещё не готовы. Для только что завершённых матчей это нормально — попробуйте через пару минут.' },
   internalError: { en: 'We could not build this review. The fault is on our side, not in your match ID. Try again in a moment.', zh: '复盘生成失败。这是我们这边的问题，不是你的比赛 ID 有误。请稍后重试。', ru: 'Не удалось собрать разбор. Ошибка на нашей стороне — попробуйте чуть позже.' },
-  network: { en: 'Could not reach dota2.ai. Check your connection and try again.', zh: '连不上 dota2.ai，请检查网络后重试。', ru: 'Нет связи с dota2.ai. Проверьте подключение и повторите.' },
+  network: { en: 'Could not reach Dota 2 Coach ES. Check your connection and try again.', zh: '无法连接 Dota 2 Coach ES，请检查网络后重试。', ru: 'Нет связи с Dota 2 Coach ES. Проверьте подключение и повторите.' },
   retry: { en: 'Try again', zh: '重试', ru: 'Повторить' },
   refreshFailed: { en: 'Could not update the report — what you see may not reflect your latest change.', zh: '报告没能更新——当前显示的可能不是你最新的选择。', ru: 'Не удалось обновить отчёт.' },
   newMatch: { en: 'Another match', zh: '换一场', ru: 'Другой матч' },
@@ -240,17 +239,17 @@ const UI = {
   share: { en: 'Copy my link', zh: '复制我的链接', ru: 'Копировать ссылку' },
   shareTeam: { en: 'Send to my team', zh: '发给队友', ru: 'Отправить команде' },
   shareTeamText: {
-    en: 'Our game #{id} reviewed by dota2.ai — pick your hero and see the one thing worth fixing:',
-    zh: '我们那局 #{id} 的复盘（dota2.ai）——点开选你玩的英雄，看看你最该改的一件事：',
-    ru: 'Разбор нашей игры #{id} на dota2.ai — выберите своего героя и посмотрите, что стоит исправить:',
+    en: 'Our game #{id} reviewed by Dota 2 Coach ES — pick your hero and see the one thing worth fixing:',
+    zh: '我们那局 #{id} 的复盘（Dota 2 Coach ES）——选你的英雄，看看最值得改进的一件事：',
+    ru: 'Разбор нашей игры #{id} в Dota 2 Coach ES — выберите своего героя и посмотрите, что стоит исправить:',
   },
   teamCopied: { en: 'Link copied — paste it to your team', zh: '链接已复制，发到队伍群里吧', ru: 'Ссылка скопирована — отправьте её команде' },
   ranked: { en: 'Ranked', zh: '天梯', ru: 'Рейтинг' },
-  footer: { en: 'Not affiliated with Valve. Reviews are read from the game\'s replay; scoreboards from OpenDota.', zh: '粉丝项目，与 Valve 无关。复盘读的是对局录像；记分板来自 OpenDota。', ru: 'Не связано с Valve. Разборы строятся по реплею матча; таблицы — из OpenDota.' },
+  footer: { en: 'Not affiliated with Valve. Reviews are read from the game\'s replay; scoreboards from OpenDota.', zh: '独立项目，与 Valve 无关。比赛分析会在录像可用时使用录像数据。', ru: 'Независимый проект, не связанный с Valve. Анализ использует данные реплея, когда он доступен.' },
   parsed: { en: 'Parsed', zh: '已解析', ru: 'Разобран' },
-  fromSteamGc: { en: 'Scoreboard from Valve’s game coordinator (OpenDota unavailable): no timeline yet', zh: '数据来自 Valve 游戏协调器（OpenDota 暂不可用）：只有终局记分板，暂无时间线', ru: 'Таблица из Valve Game Coordinator (OpenDota недоступна): таймлайна пока нет' },
-  fromSteamGcParsed: { en: 'Parsed by dota2.ai from Valve’s replay (OpenDota unavailable): no percentile comparison', zh: '由 dota2.ai 解析 Valve 录像（OpenDota 暂不可用）：暂无百分位对比', ru: 'Разобрано dota2.ai из реплея Valve (OpenDota недоступна): без процентилей' },
-  fromStratz: { en: 'Data from STRATZ (OpenDota unavailable)', zh: '数据来自 STRATZ（OpenDota 暂不可用）', ru: 'Данные из STRATZ (OpenDota недоступна)' },
+  fromSteamGc: { en: 'Scoreboard from Valve’s Game Coordinator: no timeline yet', zh: '数据来自 Valve Game Coordinator：目前只有记分板，暂无时间线', ru: 'Таблица из Valve Game Coordinator: таймлайна пока нет' },
+  fromSteamGcParsed: { en: 'Parsed by Dota 2 Coach ES from Valve’s replay (OpenDota unavailable): no percentile comparison', zh: '由 Dota 2 Coach ES 解析 Valve 录像：暂无百分位对比', ru: 'Разобрано Dota 2 Coach ES из реплея Valve: без процентилей' },
+  fromStratz: { en: 'Data from STRATZ', zh: '数据来自 STRATZ（OpenDota 暂不可用）', ru: 'Данные из STRATZ (OpenDota недоступна)' },
   copied: { en: 'Copied', zh: '已复制', ru: 'Скопировано' },
 } satisfies Record<string, Bi | Record<string, Bi>>;
 
@@ -284,7 +283,6 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
   const navigate = useNavigate();
   return (
     <div className="cx">
-      <OwnModelBanner isHome={isHome} />
       <header className="cx-top">
         <div className="cx-top-left">
           {inDsh && canGoBack && (
@@ -300,13 +298,13 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
               </svg>
             </button>
           )}
-          <Link to={`/?lang=${lang}`} className="cx-brand" aria-label="dota2.ai home">
+          <Link to={`/?lang=${lang}`} className="cx-brand" aria-label="Dota 2 Coach ES — inicio">
             <svg className="cx-mark-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M12 2.5L21.5 12L12 21.5L2.5 12Z" stroke="currentColor" strokeWidth="1.75" fill="currentColor" fillOpacity="0.14" />
               <path d="M12 7L17 12L12 17L7 12Z" fill="currentColor" />
             </svg>
-            <span className="cx-brand-word">dota2<span className="cx-dot">.ai</span></span>
-            <span className="cx-brand-sub">coach</span>
+            <span className="cx-brand-word">Dota 2<span className="cx-dot"> Coach</span></span>
+            <span className="cx-brand-sub">ES</span>
           </Link>
         </div>
         <div className="cx-top-right">
@@ -319,6 +317,7 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
             <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
             <button type="button" aria-pressed={lang === 'zh'} onClick={() => setLang('zh')}>中文</button>
             <button type="button" aria-pressed={lang === 'ru'} onClick={() => setLang('ru')}>RU</button>
+            <button type="button" aria-pressed={lang === 'es'} onClick={() => setLang('es')}>ES</button>
           </div>
         </div>
       </header>
@@ -326,9 +325,7 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
       <footer className="cx-foot">
         <span className="cx-foot-note">{L(UI.footer)}</span>
         <nav className="cx-foot-links" aria-label="Links">
-          <a href={GITHUB_ISSUES_URL} target="_blank" rel="noopener noreferrer">GitHub Issues</a>
-          <a href={AUTHOR_X_URL} target="_blank" rel="noopener noreferrer">X (@kilocean)</a>
-          <a href={`mailto:${AUTHOR_EMAIL}`}>{AUTHOR_EMAIL}</a>
+          <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer"{L(UI.sourceLink)}</a>
         </nav>
       </footer>
     </div>
@@ -1142,7 +1139,6 @@ export const CoachHome: React.FC = () => {
                   </Link>
                 </div>
                 {error && <p className="cx-err" role="alert">{L(error === 'vanity' ? UI.accountVanity : error === 'account' ? UI.accountInvalid : UI.invalid)}</p>}
-                <OwnModelCallout where="home" />
               </div>
             </section>
 
@@ -1152,7 +1148,6 @@ export const CoachHome: React.FC = () => {
         </div>
       )}
 
-      {!inDsh && <AccessModes matchId={EXAMPLE_MATCH} onWeb={focusInput} />}
 
       {/* The patch, one block: Valve's news as its top strip, the advisor under it. */}
       <div className="hm-patch">
@@ -1193,6 +1188,6 @@ export function shareLinks(origin: string, matchId: number, slot: number | null,
   // A corrected role changes the review itself: the personal link must show the same review.
   if (slot != null && pos != null && Number.isInteger(pos) && pos >= 1 && pos <= 5) self.set('pos', String(pos));
   self.set('ref', 'share');
-  if (lang === 'zh' || lang === 'ru') { team.set('lang', lang); self.set('lang', lang); }
+  if (lang !== 'en') { team.set('lang', lang); self.set('lang', lang); }
   return { team: `${origin}/r/${matchId}?${team}`, self: `${origin}/r/${matchId}?${self}` };
 }

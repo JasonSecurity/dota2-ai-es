@@ -4,6 +4,7 @@ import type { Language } from './resolveLang';
 import { en, type DictKey } from './en';
 import { zh } from './zh';
 import { ru } from './ru';
+import { es } from './es';
 import {
   applyDocumentLang,
   browserLanguageTags,
@@ -19,16 +20,16 @@ export interface I18nContextValue {
   t: (key: DictKey) => string;
 }
 
-const DICTS = { en, zh, ru } as const;
+const DICTS = { en, zh, ru, es } as const;
 
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 /**
  * Shared language state for both the legacy app and the v2 shell.
  * Must be rendered inside a Router (it reads/writes the URL `lang` param).
- * Resolution priority: URL > localStorage > browser > 'en' (see resolveLang).
+ * Resolution priority: URL > localStorage > browser > 'es' (see resolveLang).
  * The browser step is a build-time opt-in (VITE_LANG_DETECT_BROWSER=1); by
- * default a first-time visitor lands on English.
+ * default a first-time visitor lands on Spanish.
  */
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();

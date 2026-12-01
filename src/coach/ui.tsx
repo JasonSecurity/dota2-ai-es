@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useI18n } from '../v2/i18n/I18nProvider';
 import type { Bi } from './types';
+import { spanishCopy } from './es';
 
-export type Lang = 'en' | 'zh' | 'ru';
+export type Lang = 'en' | 'zh' | 'ru' | 'es';
 
 /** An image that collapses to a same-size placeholder if the CDN fails. */
 export function SafeImg({ src, alt, className, title }: { src: string; alt: string; className?: string; title?: string }) {
@@ -19,6 +20,6 @@ export const signedK = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${k(
 
 export function useLang() {
   const { lang, setLang } = useI18n();
-  const L = (b: Bi | undefined | null) => (b ? b[lang as Lang] ?? b.en : '');
+  const L = (b: Bi | undefined | null) => (b ? b[lang as Lang] ?? (lang === 'es' ? spanishCopy[b.en] : undefined) ?? b.en : '');
   return { lang: lang as Lang, setLang, L };
 }
