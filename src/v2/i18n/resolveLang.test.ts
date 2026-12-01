@@ -16,6 +16,7 @@ describe('resolveLang', () => {
     expect(resolveLang({ storedLang: 'zh', browserLanguages: ['en-US'] })).toBe('zh');
     expect(resolveLang({ browserLanguages: ['zh-TW'], detectBrowser: true })).toBe('zh');
     expect(resolveLang({ browserLanguages: ['en-US'], detectBrowser: true })).toBe('en');
+    expect(resolveLang({ browserLanguages: ['es-PE'], detectBrowser: true })).toBe('es');
     expect(resolveLang({})).toBe('en');
   });
 
@@ -38,15 +39,18 @@ describe('resolveLang', () => {
     expect(resolveLang({ browserLanguages: ['en-GB', 'zh-Hans'], detectBrowser: true })).toBe('zh');
     expect(resolveLang({ browserLanguages: ['ru-RU', 'en'], detectBrowser: true })).toBe('ru');
     expect(resolveLang({ browserLanguages: ['ru'], detectBrowser: true })).toBe('ru');
+    expect(resolveLang({ browserLanguages: ['es-PE'], detectBrowser: true })).toBe('es');
     expect(resolveLang({ urlLang: 'ru', storedLang: 'en' })).toBe('ru');
   });
 
-  it('normalizeLang accepts only exact en/zh/ru', () => {
+  it('normalizeLang accepts only exact en/zh/ru/es', () => {
     expect(normalizeLang('en')).toBe('en');
     expect(normalizeLang('zh')).toBe('zh');
     expect(normalizeLang('ru')).toBe('ru');
+    expect(normalizeLang('es')).toBe('es');
     expect(normalizeLang('zh-CN')).toBeNull();
     expect(normalizeLang('ru-RU')).toBeNull();
+    expect(normalizeLang('es-PE')).toBeNull();
     expect(normalizeLang(undefined)).toBeNull();
     expect(normalizeLang(42)).toBeNull();
   });
@@ -82,6 +86,8 @@ describe('persistence + document lang', () => {
     expect(document.documentElement.lang).toBe('zh-CN');
     applyDocumentLang('ru');
     expect(document.documentElement.lang).toBe('ru');
+    applyDocumentLang('es');
+    expect(document.documentElement.lang).toBe('es');
     applyDocumentLang('en');
     expect(document.documentElement.lang).toBe('en');
   });
