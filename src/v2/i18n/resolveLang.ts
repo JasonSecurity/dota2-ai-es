@@ -4,7 +4,7 @@ export type Language = 'en' | 'zh' | 'ru' | 'es';
  * Pure language resolution for the d2ai shell. Priority:
  *   URL ?lang= (en|zh|ru|es) > localStorage `d2ai.lang` > browser language > 'es'
  * Invalid values are ignored at every step. Browser languages starting with
- * "zh" (zh-CN, zh-TW, …) map to zh, and "ru" (ru, ru-RU, …) map to ru.
+ * "zh" (zh-CN, zh-TW, …) map to zh, "es" (es-PE, …) to es, and "ru" (ru, ru-RU, …) to ru.
  *
  * The browser step is opt-in (`detectBrowser: true`, wired to the build-time
  * VITE_LANG_DETECT_BROWSER=1 flag in I18nProvider); by default a first-time
