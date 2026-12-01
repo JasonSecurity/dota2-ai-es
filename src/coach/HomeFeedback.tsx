@@ -104,7 +104,7 @@ export const HomeFeedback: React.FC = () => {
           <p className="hm-feedback-sub">{L(T.sub)}</p>
         </div>
         <div className="hm-feedback-links">
-          <a href={GITHUB_ISSUES_URL} target="_blank" rel="noopener noreferrer" className="hm-feedback-link is-primary">
+          <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer" className="hm-feedback-link is-primary">
             {L(T.github)} ↗
           </a>
           <button
