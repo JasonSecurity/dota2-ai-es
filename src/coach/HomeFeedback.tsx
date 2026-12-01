@@ -3,7 +3,7 @@ import type { Bi } from './types';
 import { useLang } from './ui';
 import { internalHeaders } from '../services/analytics';
 
-export const GITHUB_ISSUES_URL = 'https://github.com/JasonSecurity/dota2-ai-es';
+export const PROJECT_URL = 'https://github.com/JasonSecurity/dota2-ai-es';
 
 type Category = 'suggestion' | 'bug' | 'other';
 const CATEGORIES: readonly Category[] = ['suggestion', 'bug', 'other'];
