@@ -325,7 +325,7 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
       <footer className="cx-foot">
         <span className="cx-foot-note">{L(UI.footer)}</span>
         <nav className="cx-foot-links" aria-label="Links">
-          <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer">Repositorio del proyecto</a>
+          <a href={PROJECT_URL} target="_blank" rel="noopener noreferrer"{L(UI.sourceLink)}</a>
         </nav>
       </footer>
     </div>
