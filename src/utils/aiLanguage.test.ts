@@ -9,9 +9,10 @@ import {
 } from '../../lib/aiLanguage.js';
 
 describe('normalizeUiLang', () => {
-  it('keeps zh and ru and maps everything else to en (product default)', () => {
+  it('supports Spanish, Chinese, Russian and English', () => {
     expect(normalizeUiLang('zh')).toBe('zh');
     expect(normalizeUiLang('ru')).toBe('ru');
+    expect(normalizeUiLang('es')).toBe('es');
     expect(normalizeUiLang('en')).toBe('en');
     expect(normalizeUiLang(undefined)).toBe('en');
     expect(normalizeUiLang('')).toBe('en');
@@ -27,6 +28,9 @@ describe('DeepSeek language locks', () => {
     expect(zh).toContain('简体中文');
     expect(en.startsWith('[LANGUAGE — NON-NEGOTIABLE]')).toBe(true);
     expect(en).toContain('English');
+    const es = getDraftSystemInstruction('es');
+    expect(es.startsWith('[IDIOMA — OBLIGATORIO]')).toBe(true);
+    expect(es).toContain('español');
     expect(zh).not.toContain('Please respond in English');
   });
 
@@ -45,6 +49,7 @@ describe('DeepSeek language locks', () => {
   it('deepseekLanguageLock matches UI lang', () => {
     expect(deepseekLanguageLock('zh')).toContain('简体中文');
     expect(deepseekLanguageLock('ru')).toContain('русском языке');
+    expect(deepseekLanguageLock('es')).toContain('español');
     expect(deepseekLanguageLock('en')).toContain('English');
   });
 
