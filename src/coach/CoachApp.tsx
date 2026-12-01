@@ -20,7 +20,7 @@ import { extractVanityName, parseAccountInput, reviewedMatches } from './account
 import type { Bi, Finding, RecentMatch, RecentMatches } from './types';
 import { SafeImg, clock, useLang, type Lang } from './ui';
 import { AccessModes, HowItWorks } from './HomeBlocks';
-import { GITHUB_ISSUES_URL, HomeFeedback } from './HomeFeedback';
+import { PROJECT_URL, HomeFeedback } from './HomeFeedback';
 import { accessSnippets } from './accessSnippets';
 import { QuickJump, detectSmartInput } from './QuickJump';
 import { CURRENT_PATCH, SHIPPED_NEWS, itemIcon, readPatchNews, type PatchNews as PatchNewsData } from './patch';
