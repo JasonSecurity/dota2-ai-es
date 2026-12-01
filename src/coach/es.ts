@@ -329,7 +329,7 @@ export const spanishCopy: Readonly<Record<string, string>> = {
   'Which of my deaths was the most avoidable?': '¿Cuál de mis muertes podría haber evitado con mayor facilidad?',
   'GitHub Issues': 'Incidencias en GitHub',
   'Project repository': 'Repositorio del proyecto',
-  'Could not send right now. Please try again later or open an issue on GitHub.': 'No se pudo enviar el comentario. Inténtalo más tarde o abre una incidencia en GitHub.',
+  'Could not send right now. Please try again later.': 'No se pudo enviar el comentario. Inténtalo de nuevo más tarde.',
   '"How should I have played the fight at 30:26?"': '«¿Cómo debería haber jugado la pelea del minuto 30:26?»',
   'Recommended · Desktop app · No terminal needed': 'Recomendado · Aplicación de escritorio · Sin terminal',
   'Download & open DeepSeek Harness': 'Descarga y abre DeepSeek Harness',
