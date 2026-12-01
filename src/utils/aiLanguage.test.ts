@@ -51,6 +51,7 @@ describe('DeepSeek language locks', () => {
     expect(deepseekLanguageLock('ru')).toContain('русском языке');
     expect(deepseekLanguageLock('es')).toContain('español');
     expect(deepseekLanguageLock('en')).toContain('English');
+    expect(getReviewSystemPrompt('es', { followUp: false, keyMomentsRule: '3 momentos clave' })).toContain('español');
   });
 
   it('review prompts instruct the lost/destroyed-by wording for building events', () => {
