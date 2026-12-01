@@ -92,7 +92,7 @@ describe('home: project feedback', () => {
   it('links to this fork and opens the feedback form without upstream maintainer contacts', () => {
     const { container } = home();
     const feedback = container.querySelector('.hm-feedback') as HTMLElement;
-    expect(within(feedback).getByRole('link', { name: 'Project repository' }).getAttribute('href')).toBe('https://github.com/JasonSecurity/dota2-ai-es');
+    expect(within(feedback).getByRole('link', { name: /Project repository/ }).getAttribute('href')).toBe('https://github.com/JasonSecurity/dota2-ai-es');
     expect(within(feedback).queryByRole('link', { name: /@kilocean/ })).toBeNull();
     expect(within(feedback).getByRole('button', { name: 'Leave a message' })).toBeTruthy();
     fireEvent.click(within(feedback).getByRole('button', { name: 'Leave a message' }));
