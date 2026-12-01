@@ -23,7 +23,7 @@ describe('dictionary parity', () => {
 
 describe('fake-door copy', () => {
   it('does not name a price or monthly fee in en, zh, ru or es', () => {
-    for (const [lang, dict] of [['en', en], ['zh', zh], ['ru', ru]] as const) {
+    for (const [lang, dict] of [['en', en], ['zh', zh], ['ru', ru], ['es', es]] as const) {
       const blob = Object.values(dict).join('\n');
       expect(blob, lang).not.toMatch(/\$\s*\d/);
       expect(blob, lang).not.toMatch(/\d+\s*\/\s*(mo|month|月|мес)/i);
