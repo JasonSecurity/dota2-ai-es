@@ -20,7 +20,7 @@ import { extractVanityName, parseAccountInput, reviewedMatches } from './account
 import type { Bi, Finding, RecentMatch, RecentMatches } from './types';
 import { SafeImg, clock, useLang, type Lang } from './ui';
 import { AccessModes, HowItWorks } from './HomeBlocks';
-import { AUTHOR_EMAIL, AUTHOR_X_URL, GITHUB_ISSUES_URL, HomeFeedback } from './HomeFeedback';
+import { GITHUB_ISSUES_URL, HomeFeedback } from './HomeFeedback';
 import { accessSnippets } from './accessSnippets';
 import { QuickJump, detectSmartInput } from './QuickJump';
 import { CURRENT_PATCH, SHIPPED_NEWS, itemIcon, readPatchNews, type PatchNews as PatchNewsData } from './patch';
@@ -305,8 +305,8 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
               <path d="M12 2.5L21.5 12L12 21.5L2.5 12Z" stroke="currentColor" strokeWidth="1.75" fill="currentColor" fillOpacity="0.14" />
               <path d="M12 7L17 12L12 17L7 12Z" fill="currentColor" />
             </svg>
-            <span className="cx-brand-word">dota2<span className="cx-dot">.ai</span></span>
-            <span className="cx-brand-sub">coach</span>
+            <span className="cx-brand-word">Dota 2<span className="cx-dot"> Coach</span></span>
+            <span className="cx-brand-sub">ES</span>
           </Link>
         </div>
         <div className="cx-top-right">
@@ -319,6 +319,7 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
             <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
             <button type="button" aria-pressed={lang === 'zh'} onClick={() => setLang('zh')}>中文</button>
             <button type="button" aria-pressed={lang === 'ru'} onClick={() => setLang('ru')}>RU</button>
+            <button type="button" aria-pressed={lang === 'es'} onClick={() => setLang('es')}>ES</button>
           </div>
         </div>
       </header>
@@ -326,9 +327,7 @@ export const Shell: React.FC<{ children: React.ReactNode; wide?: boolean; isHome
       <footer className="cx-foot">
         <span className="cx-foot-note">{L(UI.footer)}</span>
         <nav className="cx-foot-links" aria-label="Links">
-          <a href={GITHUB_ISSUES_URL} target="_blank" rel="noopener noreferrer">GitHub Issues</a>
-          <a href={AUTHOR_X_URL} target="_blank" rel="noopener noreferrer">X (@kilocean)</a>
-          <a href={`mailto:${AUTHOR_EMAIL}`}>{AUTHOR_EMAIL}</a>
+          <a href={GITHUB_ISSUES_URL} target="_blank" rel="noopener noreferrer">Código y sugerencias</a>
         </nav>
       </footer>
     </div>
@@ -1193,6 +1192,6 @@ export function shareLinks(origin: string, matchId: number, slot: number | null,
   // A corrected role changes the review itself: the personal link must show the same review.
   if (slot != null && pos != null && Number.isInteger(pos) && pos >= 1 && pos <= 5) self.set('pos', String(pos));
   self.set('ref', 'share');
-  if (lang === 'zh' || lang === 'ru') { team.set('lang', lang); self.set('lang', lang); }
+  if (lang !== 'en') { team.set('lang', lang); self.set('lang', lang); }
   return { team: `${origin}/r/${matchId}?${team}`, self: `${origin}/r/${matchId}?${self}` };
 }
