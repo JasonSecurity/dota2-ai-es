@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { AgentMatchPage } from './AgentMatchPage';
+import { EvidenceRecordView } from './EvidenceCard';
+import { useMatchReviewMachine } from './useMatchReviewMachine';
+import { createDegradedToolkit, degradedHeroes, resolveDegradedRef } from '../../lib/agent/matchJsonAdapter.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ui = vi.hoisted(() => ({ lang: 'en' }));
+vi.mock('../v2/i18n/I18nProvider', () => ({ useI18n: () => ({ lang: ui.lang, setLang: () => {} }) }));
+
+const heroes = [
+  { hero: 'axe', team: 'radiant', hero_id: 2, en: 'Axe', zh: '斧王', ru: 'Axe' },
+  { hero: 'beastmaster', team: 'dire', hero_id: 38, en: 'Beastmaster', zh: '兽王', ru: 'Beastmaster' },
+];
+
+const board = {
+  match: { patch: '7.42', duration: 2400 },
+  players: [
+    { slot: 0, radiant: true, kda: [4, 12, 14], hero: { id: 2, en: 'Axe', zh: '斧王', slug: 'axe', img: null } },
+    { slot: 128, radiant: false, kda: [9, 11, 18], hero: { id: 38, en: 'Beastmaster', zh: '兽王', slug: 'beastmaster', img: null } },
+  ],
+};
+
+function mockFetch(routes: Record<string, any>) {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: any, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, init });
+    const key = Object.keys(routes).find((k) => (/^\/api\/agent\/\d+$/.test(k) ? url === k : url.includes(k)));
+    const body = key ? (typeof routes[key] === 'function' ? await routes[key](url, init) : routes[key]) : null;
+    if (body instanceof Response) return body;
+    return new Response(JSON.stringify(body ?? { code: 'not_found' }), {
+      status: body ? (body.__status ?? 200) : 404,
+      headers: { 'content-type': 'application/json' },
+    });
+  }));
+  return calls;
+}
+
+const openPage = (path: string) => render(
+  <MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route path="/r/:matchId" element={<AgentMatchPage />} />
+      <Route path="/" element={<p>home</p>} />
+    </Routes>
+  </MemoryRouter>,
+);
+
+afterEach(() => {
+  ui.lang = 'en';
+  vi.useRealTimers();
+  cleanup();
+  vi.unstubAllGlobals();
+  window.sessionStorage?.clear?.();
+  window.localStorage?.clear?.();
+});
+
+describe('AgentMatchPage Phase 1 expired replay & OpenDota degraded UI', () => {
+  it('checks replay_gone BEFORE rendering HeroPickerView when neither trace nor degraded_available exists', async () => {
+    mockFetch({
+      '/api/agent/9035042364/scoreboard': board,
+      '/api/agent/9035042364': {
+        trace: false,
+        degraded_available: false,
+        model_configured: true,
+        can_parse: true,
+        heroes: [],
+        parse: { status: 'failed', reason: 'replay_gone', final: true },
+      },
+    });
+    openPage('/r/9035042364?lang=en');
+
+    expect(await screen.findByRole('heading', { name: /replay of this game is no longer available/i })).toBeTruthy();
+    // Must NOT ask the visitor to pick a hero for a permanently gone unparsed match
+    expect(screen.queryByRole('heading', { name: /who did you play/i })).toBeNull();
+  });
+
+  it('shows OpenDota degraded banner on HeroPickerView and hides Party Match Recap CTA when degraded_available=true', async () => {
+    mockFetch({
+      '/api/agent/9035042364/scoreboard': board,
+      '/api/agent/9035042364': {
+        trace: false,
+        degraded_available: true,
+        model_configured: true,
+        can_parse: true,
+        heroes,
+        parse: { status: 'failed', reason: 'replay_gone', final: true },
+      },
+    });
+    openPage('/r/9035042364?lang=en');
+
+    expect(await screen.findByText(/OpenDota parsed match analysis only/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Beastmaster/i })).toBeTruthy();
+    // Party Match Recap CTA must be hidden in degraded mode
+    expect(screen.queryByText(/Party Match Recap/i)).toBeNull();
+  });
+
+  it('renders ReviewDoc degraded banner and hides Tactical Map / Checkup / MomentReplay on degraded reviews', async () => {
+    ui.lang = 'zh';
+    mockFetch({
+      '/api/agent/9035042364/scoreboard': board,
+      '/api/agent/9035042364': {
+        trace: false,
+        degraded_available: true,
+        model_configured: true,
+        can_parse: true,
+        heroes,
+        parse: { status: 'failed', reason: 'replay_gone', final: true },
+      },
+      '/review?': {
+        status: 'ready',
+        source_mode: 'opendota_parsed_only',
+        prompt_version: 120,
+        verification: { dropped: 0 },
+        review: {
+          schema: 'dota2.ai/deep-review@1',
+          match_id: 9035042364,
+          hero: 'beastmaster',
+          lang: 'zh',
+          source_mode: 'opendota_parsed_only',
+          verdict: '这是一场基于 OpenDota 解析数据的宏观复盘。',
+          highlights: [],
+          findings: [
+            {
+              title: '中期节奏偏慢',
+              claim: '中期推塔转化不足。',
+              evidence: [{ refs: ['od:overview'], fact: 'OpenDota 建筑记录。' }],
+              fix: '建立优势后优先控盾推塔。',
+            },
+          ],
+          chapters: [
+            {
+              topic: 'laning',
+              title: '对线期',
+              analysis: '10 分钟经济和补刀平稳。',
+              evidence: [{ refs: ['od:lane:beastmaster'], fact: 'OpenDota 10 分钟面板。' }],
+            },
+            {
+              topic: 'midgame',
+              title: '中期节奏',
+              analysis: '团战后缺少推塔衔接。',
+              evidence: [{ refs: ['od:economy:beastmaster'], fact: 'OpenDota 经济曲线。' }],
+            },
+          ],
+          blind_spots: ['本局 Valve .dem 录像已过期（>14 天），仅基于 OpenDota 解析数据生成降级复盘。'],
+        },
+      },
+    });
+    openPage('/r/9035042364?hero=beastmaster&lang=zh');
+
+    expect(await screen.findByText(/Valve 官方 \.dem 录像已过期——本复盘仅基于 OpenDota 解析数据/)).toBeTruthy();
+    expect(screen.getByText(/这是一场基于 OpenDota 解析数据的宏观复盘/)).toBeTruthy();
+    // Tactical map nav button & track map must NOT appear on degraded review
+    expect(screen.queryByRole('button', { name: /战术地图/ })).toBeNull();
+    // Party Match Recap tab must NOT appear on degraded review
+    expect(screen.queryByRole('tab', { name: /开黑复盘局/ })).toBeNull();
+  });
+
+  it('renders resolved degraded evidence records (od:fight, od:item, od:lane, od:overview) in EvidenceRecordView without throwing', () => {
+    const parsedMatch = JSON.parse(readFileSync(join(process.cwd(), 'src/fixtures/match9035042364.parsed.json'), 'utf8'));
+    const hero = degradedHeroes(parsedMatch)[0].hero;
+    const kit = createDegradedToolkit(parsedMatch, hero, { lang: 'en' })!;
+    const itemRef = kit.runTool('item_analysis', { hero }).item_timeline.items[0].ref;
+    const refs = ['od:overview', 'od:fight:1', `od:lane:${hero}`, itemRef];
+    for (const ref of refs) {
+      const resolved = resolveDegradedRef(parsedMatch, ref, { hero, lang: 'en' });
+      expect(resolved).toBeTruthy();
+      expect(resolved!.kind.startsWith('od_')).toBe(true);
+      const { container, unmount } = render(<EvidenceRecordView data={resolved as any} lang="en" />);
+      expect(container.querySelector('.ag-rec')).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('clears pending review intent when availability polling transitions from running to replay_gone + degraded_available without auto-POSTing a degraded review', async () => {
+    vi.useFakeTimers();
+    let availPolls = 0;
+    let reviewPosts = 0;
+    const calls = mockFetch({
+      '/api/agent/9035042364/scoreboard': board,
+      '/prepare': () => ({ status: 'running', stage: 'locating' }),
+      '/review?': () => (reviewPosts > 0 ? { status: 'running', source_mode: 'opendota_parsed_only', steps: [] } : { status: 'none' }),
+      '/review': (_u: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          reviewPosts += 1;
+          return { status: 'running', source_mode: 'opendota_parsed_only', steps: [] };
+        }
+        return null;
+      },
+      '/api/agent/9035042364': () => {
+        availPolls += 1;
+        if (availPolls === 1) {
+          return { trace: false, degraded_available: false, model_configured: true, can_parse: true, heroes: [], parse: { status: 'none' } };
+        }
+        if (availPolls === 2) {
+          return { trace: false, degraded_available: false, model_configured: true, can_parse: true, heroes: [], parse: { status: 'running', stage: 'locating' } };
+        }
+        return {
+          trace: false,
+          degraded_available: true,
+          model_configured: true,
+          can_parse: true,
+          heroes,
+          parse: { status: 'failed', reason: 'replay_gone', final: true },
+        };
+      },
+    });
+
+    const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+      <MemoryRouter initialEntries={['/r/9035042364?hero=beastmaster&lang=en']}>
+        {children}
+      </MemoryRouter>
+    );
+    const { result } = renderHook(() => useMatchReviewMachine('9035042364', 'en'), { wrapper });
+
+    // Initial availability & scoreboard load
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(result.current.avail?.parse?.status).toBe('none');
+    expect(result.current.heroKey).toBe('beastmaster');
+
+    // User clicks "Review my game" -> POST /prepare returns running -> first loadAvail confirms running
+    await act(async () => {
+      await result.current.go();
+    });
+    expect(result.current.intent).toBe(true);
+    expect(result.current.parsing).toBe(true);
+    expect(reviewPosts).toBe(0);
+
+    // Next scheduled availability poll (2500ms) reports replay_gone + degraded_available: true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2600);
+    });
+    // Flush subsequent GET /review? status check and any effects
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(availPolls).toBeGreaterThanOrEqual(3);
+    expect(result.current.degradedAvailable).toBe(true);
+    expect(result.current.state).toEqual({ status: 'none' });
+    // Intent must be cleared so no automatic POST /review is sent and the user leaves the waiting screen
+    expect(result.current.intent).toBe(false);
+    expect(result.current.waitShown).toBe(false);
+    expect(reviewPosts).toBe(0);
+    expect(calls.filter((c) => c.url.includes('/review') && c.init?.method === 'POST')).toHaveLength(0);
+
+    // Only after the user explicitly clicks the degraded review action does POST /review fire
+    await act(async () => {
+      await result.current.go();
+    });
+    expect(reviewPosts).toBe(1);
+    expect(calls.filter((c) => c.url.includes('/review') && c.init?.method === 'POST')).toHaveLength(1);
+  });
+});
