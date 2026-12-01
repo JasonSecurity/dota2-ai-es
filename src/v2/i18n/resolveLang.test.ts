@@ -29,7 +29,7 @@ describe('resolveLang', () => {
   it('ignores invalid values at every step', () => {
     expect(resolveLang({ urlLang: 'fr', storedLang: 'zh' })).toBe('zh');
     expect(resolveLang({ urlLang: '', storedLang: 'english', browserLanguages: ['zh'], detectBrowser: true })).toBe('zh');
-    expect(resolveLang({ urlLang: 'ZH' })).toBe('es'); // case-sensitive: only exact en|zh
+    expect(resolveLang({ urlLang: 'ZH' })).toBe('es'); // case-sensitive: only exact supported locale codes
     expect(resolveLang({ urlLang: null, storedLang: null, browserLanguages: null, detectBrowser: true })).toBe('es');
   });
 
