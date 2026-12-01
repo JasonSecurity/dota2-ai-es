@@ -95,8 +95,8 @@ const TEAM_MODE_COPY = {
 
 export const AgentMatchPage: React.FC = () => {
   const { matchId = '' } = useParams();
-  const { lang } = useLang();
-  const t = (b: Bi) => b[lang] ?? b.en;
+  const { lang, L } = useLang();
+  const t = (b: Bi) => L(b);
   const inDsh = useDota2AiRuntime().surface === 'dsh';
 
   const machine = useMatchReviewMachine(matchId, lang);
