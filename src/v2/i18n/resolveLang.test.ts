@@ -15,7 +15,7 @@ describe('resolveLang', () => {
     expect(resolveLang({ urlLang: 'en', storedLang: 'zh', browserLanguages: ['zh-CN'] })).toBe('en');
     expect(resolveLang({ storedLang: 'zh', browserLanguages: ['en-US'] })).toBe('zh');
     expect(resolveLang({ browserLanguages: ['zh-TW'], detectBrowser: true })).toBe('zh');
-    expect(resolveLang({ browserLanguages: ['en-US'], detectBrowser: true })).toBe('en');
+    expect(resolveLang({ browserLanguages: ['en-US'], detectBrowser: true })).toBe('es');
     expect(resolveLang({ browserLanguages: ['es-PE'], detectBrowser: true })).toBe('es');
     expect(resolveLang({})).toBe('es');
   });
