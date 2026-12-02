@@ -30,6 +30,8 @@ import {
 import { HeroTrackMap, type HeroTrackMapHandle } from './HeroTrackMap';
 import { MatchHeroBanner } from './MatchHeroBanner';
 import { usePosterHero } from './usePosterHero';
+import { PosterHeader } from './PosterHeader';
+import { useFlags } from '../v2/FlagsProvider';
 import { CoachChatIcon, PanelToggleIcon } from './DotaIcons';
 import { ShareBar } from './ShareBar';
 import { useReadyCallback } from './readyCallback';
@@ -115,6 +117,7 @@ export const AgentMatchPage: React.FC = () => {
   const isTeamMode = search.get('mode') === 'team';
   // The poster look (#633) takes its colours from the hero the page is about; a team's page is about none.
   usePosterHero(isTeamMode ? null : heroKey);
+  const posterLook = useFlags().ui_poster;
   const rawSideParam = search.get('side');
   const teamSide: TeamAuditRequestedSide = rawSideParam === 'radiant' || rawSideParam === 'dire' ? rawSideParam : 'loser';
   const teamTone: TeamAuditTone = search.get('tone') === 'objective' ? 'objective' : 'spicy';
@@ -575,7 +578,30 @@ export const AgentMatchPage: React.FC = () => {
     </div>
   ) : null;
 
-  const header = (
+  // A written review that rests on the parsed replay has the replay's map on its page; one written from the match
+  // record alone (the replay is gone) has none.
+  const readyDegraded = state?.status === 'ready' && Boolean(
+    state.source_mode === 'opendota_parsed_only'
+    || state.review.source_mode === 'opendota_parsed_only'
+    || (!hasTrace && degradedAvailable),
+  );
+  const readyWithMap = state?.status === 'ready' && hasTrace && !readyDegraded;
+
+  // The poster look: once the page is about one hero, the poster stands where the banner and the review's lead
+  // stood. A team's page and the hero picker keep the banner until their own turn in the redesign.
+  const header = posterLook && hero && !isTeamMode ? (
+    <PosterHeader
+      matchId={matchId}
+      lang={lang}
+      hero={hero}
+      board={board}
+      verdict={state?.status === 'ready' ? state.review.verdict ?? null : null}
+      onPickHero={pickHero}
+      autoSelectedMine={autoSelectedMine}
+      extra={modeSwitchBar}
+      onJumpTime={readyWithMap ? (sec) => trackMapRef.current?.focusSecond(sec) : undefined}
+    />
+  ) : (
     <MatchHeroBanner
       matchId={matchId}
       lang={lang}
@@ -735,12 +761,8 @@ export const AgentMatchPage: React.FC = () => {
   }
 
   if (state?.status === 'ready') {
-    const isDegradedReview = Boolean(
-      state.source_mode === 'opendota_parsed_only'
-      || state.review.source_mode === 'opendota_parsed_only'
-      || (!hasTrace && degradedAvailable),
-    );
-    const showTraceVisuals = hasTrace && !isDegradedReview;
+    const isDegradedReview = readyDegraded;
+    const showTraceVisuals = readyWithMap;
     const staleVersion = state.stale_version === true && Number.isInteger(state.prompt_version);
     const latestVersion = Number.isInteger(state.latest_prompt_version) ? state.latest_prompt_version : null;
     const staleText = staleVersion
@@ -850,6 +872,7 @@ export const AgentMatchPage: React.FC = () => {
               board={scoreboard}
               share={<ShareBar matchId={matchId} hero={hero.hero} heroName={heroLabel(hero, lang)} lang={lang} plan={plan} focusFight={focusFight} model={writtenBy} review={state.review} won={shareWon} kda={shareKda} durationSec={shareDurationSec} />}
               quick={!slow}
+              poster={posterLook}
               runMeta={state.usage || Number.isInteger(state.steps) ? {
                 model: state.model,
                 steps: state.steps,
