@@ -250,11 +250,12 @@ export interface ReviewRunMeta {
   usage_source?: 'provider_usage' | null;
 }
 export type ReviewState =
-  | { status: 'none' | 'no_trace' | 'unknown_hero'; source_mode?: 'replay' | 'opendota_parsed_only' }
-  | { status: 'running'; steps: ToolStep[]; source_mode?: 'replay' | 'opendota_parsed_only' }
+  | { status: 'none' | 'no_trace' | 'unknown_hero'; source_mode?: 'replay' | 'opendota_parsed_only'; focus_key?: string }
+  | { status: 'running'; steps: ToolStep[]; source_mode?: 'replay' | 'opendota_parsed_only'; focus_key?: string }
   | {
       status: 'ready';
       source_mode?: 'replay' | 'opendota_parsed_only';
+      focus_key?: string;
       review: DeepReview;
       /** All pre-generated language variants when stored as a trilingual bundle. */
       reviews?: Partial<Record<'en' | 'zh' | 'ru', DeepReview>>;
@@ -277,7 +278,7 @@ export type ReviewState =
       /** Set when a recent refresh attempt failed while the older compatible review stays accessible. */
       refresh_failed?: { reason: string | null };
     }
-  | { status: 'failed'; reason?: string }
+  | { status: 'failed'; reason?: string; focus_key?: string }
   /** `retry_in_sec`: the model account refused a review a moment ago (out of credit, key refused) and none is started until then; it can be tried again. */
   | { status: 'unavailable'; reason?: string; retry_in_sec?: number };
 
@@ -375,8 +376,8 @@ export function putDemWithProgress(
  * `plan`: the plan the reader named, if any — a review made for it is its own review.
  * `model`: the model the reader chose, when it is not the default — a review written by it is its own review too.
  */
-export const fetchReview = (matchId: string, hero: string, lang: string, signal?: AbortSignal, plan?: string | null, model?: string | null, focusFight?: string | null) =>
-  runtimeFetch(`/api/agent/${enc(matchId)}/review?hero=${enc(hero)}&lang=${lang}${plan ? `&plan=${enc(plan)}` : ''}${focusFight ? `&focus_fight=${enc(focusFight)}` : ''}${model ? `&model=${enc(model)}` : ''}`, { signal }).then((r) => json<ReviewState>(r));
+export const fetchReview = (matchId: string, hero: string, lang: string, signal?: AbortSignal, plan?: string | null, model?: string | null, focusFight?: string | null, focusKey?: string | null) =>
+  runtimeFetch(`/api/agent/${enc(matchId)}/review?hero=${enc(hero)}&lang=${lang}${plan ? `&plan=${enc(plan)}` : ''}${focusFight ? `&focus_fight=${enc(focusFight)}` : ''}${focusKey ? `&focus_key=${enc(focusKey)}` : ''}${model ? `&model=${enc(model)}` : ''}`, { signal }).then((r) => json<ReviewState>(r));
 
 export const startReview = (
   matchId: string,
@@ -585,7 +586,7 @@ export type FindingReason = 'fact' | 'judgment' | 'not_mine' | 'knew' | 'vague' 
  * The reader's word on one finding of the review on screen. `id` is made up by the page for this finding: the
  * same id again replaces what was said. True when the server kept it.
  */
-export async function sendFindingFeedback(matchId: string, body: { hero: string; lang: string; version: number; finding: number; title: string; rating: FindingRating; reason: FindingReason | null; comment?: string | null; id: string; plan?: string; focus_fight?: string; model?: string }): Promise<boolean> {
+export async function sendFindingFeedback(matchId: string, body: { hero: string; lang: string; version: number; finding: number; title: string; rating: FindingRating; reason: FindingReason | null; comment?: string | null; id: string; plan?: string; focus_fight?: string; focus_key?: string; model?: string }): Promise<boolean> {
   try {
     const res = await runtimeFetch(`/api/agent/${enc(matchId)}/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...internalHeaders() }, body: JSON.stringify(body) });
     return res.ok;
@@ -668,7 +669,7 @@ export async function readChatStream(res: Response, ev: ChatEvents): Promise<voi
 }
 
 /** One chat turn about a match. */
-export async function askAgent(matchId: string, body: { hero: string; lang: string; question: string; history: ChatTurn[]; plan?: string; focus_fight?: string; model?: string }, ev: ChatEvents, signal?: AbortSignal): Promise<void> {
+export async function askAgent(matchId: string, body: { hero: string; lang: string; question: string; history: ChatTurn[]; plan?: string; focus_fight?: string; focus_key?: string; model?: string }, ev: ChatEvents, signal?: AbortSignal): Promise<void> {
   const res = await runtimeFetch(`/api/agent/${enc(matchId)}/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...internalHeaders() }, body: JSON.stringify(body), signal });
   return readChatStream(res, ev);
 }
